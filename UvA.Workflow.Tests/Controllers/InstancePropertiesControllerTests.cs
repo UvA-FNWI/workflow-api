@@ -487,7 +487,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
     }
 
     [Fact]
-    public async Task RemoveRelatedUser_DuplicateSameId_RemovesAllEntriesAndLeavesEmptyArray()
+    public async Task RemoveRelatedUser_DuplicateSameId_RemovesAllEntriesAndSetsNull()
     {
         var duplicateId = ObjectId.GenerateNewId();
         var instance = new WorkflowInstanceBuilder()
@@ -504,7 +504,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
             instance.Id, "PracticalSupervisor", duplicateId.ToString(), _ct);
 
         Assert.IsType<NoContentResult>(result);
-        Assert.Empty(instance.GetProperty("PracticalSupervisor")!.AsBsonArray);
+        Assert.Equal(BsonNull.Value, instance.GetProperty("PracticalSupervisor"));
     }
 
     [Fact]
@@ -523,64 +523,6 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
 
         await controller.RemoveRelatedUser(
             instance.Id, "PracticalSupervisor", duplicateId.ToString(), _ct);
-
-        var replacement = new User
-        {
-            Id = ObjectId.GenerateNewId().ToString(),
-            UserName = "replacement",
-            DisplayName = "Replacement",
-            Email = "replacement@example.com"
-        };
-        _userServiceMock.Setup(service => service.GetUser(replacement.UserName, _ct)).ReturnsAsync(replacement);
-        var input = new AssignRelatedUserRequest(JsonSerializer.SerializeToElement(new
-        {
-            replacement.UserName,
-            replacement.DisplayName,
-            replacement.Email
-        }));
-
-        var result = await controller.AssignRelatedUser(instance.Id, "PracticalSupervisor", input, _ct);
-
-        Assert.IsType<NoContentResult>(result);
-        Assert.Equal(replacement.Id,
-            Assert.Single(instance.GetProperty("PracticalSupervisor")!.AsBsonArray).AsBsonDocument["_id"].ToString());
-    }
-
-    [Fact]
-    public async Task RemoveRelatedUser_ArrayRole_LastUser_LeavesEmptyArray()
-    {
-        var userId = ObjectId.GenerateNewId();
-        var instance = new WorkflowInstanceBuilder()
-            .With(workflowDefinition: "Project", currentStep: "Start")
-            .WithProperties(("PracticalSupervisor", _ => new BsonArray
-            {
-                new BsonDocument("_id", userId)
-            }))
-            .Build();
-        var (controller, _) = Build("Student", instance: instance);
-
-        var result = await controller.RemoveRelatedUser(
-            instance.Id, "PracticalSupervisor", userId.ToString(), _ct);
-
-        Assert.IsType<NoContentResult>(result);
-        Assert.Empty(instance.GetProperty("PracticalSupervisor")!.AsBsonArray);
-    }
-
-    [Fact]
-    public async Task AssignRelatedUser_AfterRemovingLastArrayUser_Succeeds()
-    {
-        var userId = ObjectId.GenerateNewId();
-        var instance = new WorkflowInstanceBuilder()
-            .With(workflowDefinition: "Project", currentStep: "Start")
-            .WithProperties(("PracticalSupervisor", _ => new BsonArray
-            {
-                new BsonDocument("_id", userId)
-            }))
-            .Build();
-        var (controller, _) = Build("Student", instance: instance);
-
-        await controller.RemoveRelatedUser(
-            instance.Id, "PracticalSupervisor", userId.ToString(), _ct);
 
         var replacement = new User
         {
