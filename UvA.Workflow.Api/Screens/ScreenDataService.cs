@@ -204,9 +204,34 @@ public class ScreenDataService(
         var projection = BuildProjection(screen.Columns, listWorkflowDefinition, progressLookups);
         projection.TryAdd("CurrentStep", "$CurrentStep");
         projection.TryAdd("Events", "$Events");
+        if (!string.IsNullOrEmpty(screen.MatchProperty))
+        {
+            var matchKey = screen.MatchProperty.Split('.')[0];
+            projection.TryAdd(matchKey, definition.GetKey(matchKey));
+        }
 
         List<Dictionary<string, BsonValue>> rawData;
-        if (parentId != null)
+        if (parentId != null && !string.IsNullOrEmpty(screen.MatchProperty))
+        {
+            var parent = await repository.GetById(parentId, ct);
+            if (parent == null)
+                return [];
+
+            var parentContext = (await instanceService.ResolveContexts([parent], ct)).Values.First();
+            var matchValue = parentContext.Get(screen.MatchProperty);
+            var matchKey = screen.MatchProperty.Split('.')[0];
+
+            var authorizationFilter =
+                await instanceAuthorizationFilterService.BuildAuthorizationFilter(listWorkflowDefinition,
+                    RoleAction.View, ct);
+            rawData = await repository.GetAllByType(listWorkflowDefinition, projection, authorizationFilter, ct);
+            rawData = rawData
+                .Where(row => RowMatchesProperty(row, matchKey, matchValue) &&
+                              !string.Equals(row.GetValueOrDefault("_id")?.ToString(), parentId,
+                                  StringComparison.Ordinal))
+                .ToList();
+        }
+        else if (parentId != null)
         {
             rawData = await repository.GetAllByParentId(parentId, listWorkflowDefinition, projection, ct);
         }
@@ -246,6 +271,14 @@ public class ScreenDataService(
             AddLookupToProjection(projection, lookup, entity);
 
         return projection;
+    }
+
+    private static bool RowMatchesProperty(Dictionary<string, BsonValue> row, string propertyKey, object? expected)
+    {
+        if (expected == null || !row.TryGetValue(propertyKey, out var actual))
+            return false;
+
+        return BsonTypeMapper.MapToDotNetValue(actual)?.ToString() == expected.ToString();
     }
 
     private static void AddLookupToProjection(Dictionary<string, string> projection, Lookup lookup,
