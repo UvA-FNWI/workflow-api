@@ -148,6 +148,24 @@ public class WorkflowInstanceRepository(IMongoDatabase database) : IWorkflowInst
         return await instanceCollection.Aggregate<Dictionary<string, BsonValue>>(pipeline).ToListAsync(ct);
     }
 
+    public async Task<List<Dictionary<string, BsonValue>>> GetAllByParentId(string parentId,
+        string workflowDefinition, Dictionary<string, string> projection, CancellationToken ct)
+    {
+        var match = new BsonDocument
+        {
+            ["ParentId"] = parentId,
+            ["WorkflowDefinition"] = workflowDefinition
+        };
+
+        BsonDocument[] pipeline =
+        [
+            new("$match", match),
+            new("$project", projection.ToBsonDocument())
+        ];
+
+        return await instanceCollection.Aggregate<Dictionary<string, BsonValue>>(pipeline).ToListAsync(ct);
+    }
+
     public async Task<List<Dictionary<string, BsonValue>>> GetAllById(string[] ids,
         Dictionary<string, string> projection, CancellationToken ct)
     {

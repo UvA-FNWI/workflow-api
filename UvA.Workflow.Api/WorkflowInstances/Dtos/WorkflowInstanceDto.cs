@@ -33,7 +33,8 @@ public record WorkflowInstanceDto(
     InfoCardDto[] InfoCards,
     PreviewableFormDto[] PreviewableForms,
     bool WorkflowStopped = false,
-    BilingualString? StopMessage = null
+    BilingualString? StopMessage = null,
+    RelatedScreenDto[] RelatedScreens
 );
 
 public record FieldDto(string? Key, BilingualString Title, object? Value, bool IsHighlighted, int? Order);
@@ -128,7 +129,8 @@ public record ActionDto(
             RoleAction.CreateRelatedInstance => new(
                 ActionType.CreateInstance,
                 action.Action.Label ?? Add(action.WorkflowDefinition?.DisplayTitle ?? "form"),
-                Form: action.Action.Property
+                Name: action.Action.Property,
+                Property: action.Action.Property
             ),
             RoleAction.Execute => new(
                 ActionType.Execute,

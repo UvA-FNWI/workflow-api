@@ -394,7 +394,7 @@ public class ActionsControllerTests : ControllerTestsBase
         var controller =
             new ActionsController(_workflowInstanceRepoMock.Object, _userServiceMock.Object, _rightsService,
                 new ActionExecutionService(_effectService, _jobService, _instanceService, _modelService),
-                _workflowInstanceDtoFactory, _modelService);
+                _workflowInstanceDtoFactory, _modelService, _instanceService, _workflowInstanceService);
 
         return (controller, instance);
     }

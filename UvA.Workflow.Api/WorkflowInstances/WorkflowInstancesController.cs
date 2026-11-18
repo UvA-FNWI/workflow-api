@@ -36,11 +36,6 @@ public class WorkflowInstancesController(
     {
         var user = await userService.GetCurrentUser(ct);
         if (user == null) return Unauthorized();
-        var actions = input.ParentId == null
-            ? await rightsService.GetAllowedActions(input.WorkflowDefinition, RoleAction.CreateInstance)
-            : [];
-        if (actions.Length == 0)
-            return Forbid();
 
         Dictionary<string, BsonValue>? initial = null;
         if (input.InitialProperties != null)
@@ -68,14 +63,36 @@ public class WorkflowInstancesController(
                 .ToDictionary(change => change.Name, change => change.Value);
         }
 
-        var instance = await workflowInstanceService.Create(
-            input.WorkflowDefinition,
-            user,
-            ct,
-            actions.FirstOrDefault(a => a.UserProperty != null)?.UserProperty,
-            input.ParentId,
-            initial
-        );
+        WorkflowInstance instance;
+        if (input.ParentId == null)
+        {
+            var actions = await rightsService.GetAllowedActions(input.WorkflowDefinition, RoleAction.CreateInstance);
+            if (actions.Length == 0)
+                return Forbid();
+
+            instance = await workflowInstanceService.Create(
+                input.WorkflowDefinition,
+                user,
+                ct,
+                actions.FirstOrDefault(a => a.UserProperty != null)?.UserProperty,
+                parentId: null,
+                initial);
+        }
+        else
+        {
+            var parent = await repository.GetById(input.ParentId, ct);
+            if (parent == null)
+                return WorkflowInstanceNotFound;
+
+            var allowedCreates = await instanceService.GetAllowedActions(parent, ct);
+            var createAction = allowedCreates.FirstOrDefault(a =>
+                a.Action.Type == RoleAction.CreateRelatedInstance &&
+                a.WorkflowDefinition?.Name == input.WorkflowDefinition);
+            if (createAction?.WorkflowDefinition == null)
+                return Forbid();
+
+            instance = await workflowInstanceService.CreateRelated(parent, createAction, user, ct, initial);
+        }
 
         await instanceService.UpdateCurrentStep(instance, ct);
 

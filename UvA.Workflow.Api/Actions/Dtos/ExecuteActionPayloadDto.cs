@@ -6,5 +6,6 @@ namespace UvA.Workflow.Api.Actions.Dtos;
 public record ExecuteActionPayloadDto(
     ActionType Type,
     WorkflowInstanceDto? Instance,
-    EffectResult Result
+    EffectResult Result,
+    WorkflowInstanceDto? CreatedInstance = null
 );

@@ -19,7 +19,8 @@ public class ScreenDataService(
     /// each group has its own columns and rows, and the top-level columns and rows are empty.
     /// Otherwise, columns and rows are returned at the top level.
     /// </summary>
-    public async Task<ScreenDataDto> GetScreenData(string screenName, string workflowDefinition, CancellationToken ct)
+    public async Task<ScreenDataDto> GetScreenData(string screenName, string workflowDefinition, CancellationToken ct,
+        string? parentId = null)
     {
         // Get the screen definition
         var screen = GetScreen(screenName, workflowDefinition);
@@ -30,8 +31,9 @@ public class ScreenDataService(
 
         var canCreateInstance = await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
 
-        // Build projection based on screen columns
-        var contexts = await LoadData(screen, definition, ct);
+        var contexts = parentId != null
+            ? await LoadParentScopedData(screen, workflowDefinition, ct, parentId)
+            : await LoadData(screen, definition, ct);
         var viewableSources = await StepProgressResolver.GetViewableSources(contexts, rightsService);
 
         // Process the data and apply templates/expressions
@@ -187,6 +189,84 @@ public class ScreenDataService(
             user.DisplayName,
             [relatedUser.DisplayTitle],
             user.Organization?.Name));
+    }
+
+    private async Task<List<ObjectContext>> LoadParentScopedData(Screen screen, string workflowDefinition,
+        CancellationToken ct, string? parentId)
+    {
+        var listWorkflowDefinition = screen.WorkflowDefinition ?? workflowDefinition;
+        var definition = modelService.WorkflowDefinitions[listWorkflowDefinition];
+        var hasProgressColumn = screen.Columns.Any(column => column.CurrentStep);
+        var progressLookups = hasProgressColumn
+            ? definition.ProgressLookups.ToArray()
+            : [];
+
+        var projection = BuildProjection(screen.Columns, listWorkflowDefinition, progressLookups);
+        projection.TryAdd("CurrentStep", "$CurrentStep");
+        projection.TryAdd("Events", "$Events");
+
+        List<Dictionary<string, BsonValue>> rawData;
+        if (parentId != null)
+        {
+            rawData = await repository.GetAllByParentId(parentId, listWorkflowDefinition, projection, ct);
+        }
+        else
+        {
+            var authorizationFilter =
+                await instanceAuthorizationFilterService.BuildAuthorizationFilter(listWorkflowDefinition,
+                    RoleAction.View, ct);
+            rawData = await repository.GetAllByType(listWorkflowDefinition, projection, authorizationFilter, ct);
+        }
+
+        var contexts = rawData.Select(row => modelService.CreateContext(listWorkflowDefinition, row)).ToList();
+        var lookups = screen.Columns.SelectMany(c => c.Properties).Concat(progressLookups).ToArray();
+        await instanceService.Enrich(definition, contexts, lookups, ct, false);
+        return contexts;
+    }
+
+    private Dictionary<string, string> BuildProjection(
+        Column[] columns,
+        string listWorkflowDefinition,
+        IEnumerable<Lookup> progressLookups)
+    {
+        if (!modelService.WorkflowDefinitions.TryGetValue(listWorkflowDefinition, out var entity))
+            throw new ArgumentException($"Entity type '{listWorkflowDefinition}' not found");
+
+        var projection = new Dictionary<string, string>();
+
+        foreach (var column in columns)
+        {
+            if (column.CurrentStep)
+                projection["CurrentStep"] = "$CurrentStep";
+            foreach (var prop in column.Properties)
+                AddLookupToProjection(projection, prop, entity);
+        }
+
+        foreach (var lookup in progressLookups)
+            AddLookupToProjection(projection, lookup, entity);
+
+        return projection;
+    }
+
+    private static void AddLookupToProjection(Dictionary<string, string> projection, Lookup lookup,
+        WorkflowDefinition entity)
+    {
+        switch (lookup)
+        {
+            case PropertyLookup propertyLookup:
+                var propertyName = propertyLookup.Property.Split('.')[0];
+                var mongoPath = entity.GetKey(propertyName);
+                projection.TryAdd(propertyName, mongoPath);
+                break;
+            case ComplexLookup complexLookup:
+                foreach (var arg in complexLookup.Arguments)
+                {
+                    foreach (var prop in arg.Properties)
+                        AddLookupToProjection(projection, prop, entity);
+                }
+
+                break;
+        }
     }
 
     private async Task<List<ObjectContext>> LoadData(Screen screen, WorkflowDefinition workflowDefinition,

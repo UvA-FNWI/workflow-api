@@ -67,7 +67,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles(["Student"], workflowDefinition, screenName);
 
         // Act
-        var result = await controller.GetScreenData(workflowDefinition, screenName, _ct);
+        var result = await controller.GetScreenData(workflowDefinition, screenName, null, _ct);
 
         //Assert
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -167,7 +167,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles(["Student"], workflowDefinition, screenName);
 
         // Act
-        var result = await controller.GetScreenData(workflowDefinition, screenName, _ct);
+        var result = await controller.GetScreenData(workflowDefinition, screenName, null, _ct);
 
         //Assert
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -314,7 +314,7 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var group = response.Groups!.Single(group => group.Name == "approve-subject");
@@ -411,7 +411,7 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var group = response.Groups!.Single(group => group.Name == "approve-subject");

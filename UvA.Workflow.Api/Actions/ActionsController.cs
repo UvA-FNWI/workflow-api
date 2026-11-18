@@ -11,7 +11,9 @@ public class ActionsController(
     RightsService rightsService,
     ActionExecutionService actionExecutionService,
     WorkflowInstanceDtoFactory workflowInstanceDtoFactory,
-    ModelService modelService
+    ModelService modelService,
+    InstanceService instanceService,
+    WorkflowInstanceService workflowInstanceService
 ) : ApiControllerBase
 {
     [HttpPost]
@@ -51,6 +53,29 @@ public class ActionsController(
 
                 result = await actionExecutionService.Execute(instance, action, realUser, input.JobInput, ct);
                 break;
+
+            case ActionType.CreateInstance:
+                if (input.Name == null)
+                    return BadRequest("PropertyRequired", "Property is required");
+
+                var allowedCreates = await instanceService.GetAllowedActions(instance, ct);
+                var createAction = allowedCreates.FirstOrDefault(a =>
+                    a.Action.Type == RoleAction.CreateRelatedInstance &&
+                    a.Action.Property == input.Name);
+                if (createAction?.WorkflowDefinition == null)
+                    return Forbidden();
+
+                var createdInstance = await workflowInstanceService.CreateRelated(
+                    instance, createAction, currentUser, ct);
+                await instanceService.UpdateCurrentStep(instance, ct);
+                await instanceService.UpdateCurrentStep(createdInstance, ct);
+
+                return Ok(new ExecuteActionPayloadDto(
+                    input.Type,
+                    await workflowInstanceDtoFactory.Create(instance, ct),
+                    result,
+                    await workflowInstanceDtoFactory.Create(createdInstance, ct)
+                ));
         }
 
         var localization = new WorkflowLocalization(modelService.WorkflowDefinitions[instance.WorkflowDefinition]);

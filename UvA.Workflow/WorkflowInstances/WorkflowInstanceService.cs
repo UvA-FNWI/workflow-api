@@ -83,6 +83,28 @@ public class WorkflowInstanceService(
         return instance;
     }
 
+    public async Task<WorkflowInstance> CreateRelated(
+        WorkflowInstance parent,
+        InstanceService.AllowedAction createAction,
+        User createdBy,
+        CancellationToken ct,
+        Dictionary<string, BsonValue>? initialProperties = null)
+    {
+        if (createAction.WorkflowDefinition == null || createAction.Action.Property == null)
+            throw new ArgumentException("CreateRelatedInstance action is missing workflow definition or property");
+
+        var child = await Create(
+            createAction.WorkflowDefinition.Name,
+            createdBy,
+            ct,
+            createAction.Action.UserProperty,
+            parent.Id,
+            initialProperties);
+
+        await AppendPropertyValue(parent, [createAction.Action.Property], child.Id, ct);
+        return child;
+    }
+
     private async Task ApplyDefaults(WorkflowInstance instance, CancellationToken ct)
     {
         var definition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];

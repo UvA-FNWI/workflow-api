@@ -181,6 +181,7 @@ public class WorkflowInstanceDtoFactory(
             return new PreviewableFormDto(form.Name, form.DisplayName,
                 step != null && ownedStepIds.Contains(step) ? step : null, label);
         }).ToArray();
+        var relatedScreens = GetRelatedScreens(instance, context);
         var dto = new WorkflowInstanceDto(
             instance.Id,
             workflowDefinition.InstanceTitleTemplate?.Apply(displayContext),
@@ -201,7 +202,8 @@ public class WorkflowInstanceDtoFactory(
             infoCards,
             previewableForms,
             context.WorkflowStopped,
-            stopMessage
+            stopMessage,
+            relatedScreens
         );
         return new WorkflowLocalization(workflowDefinition).Apply(dto);
     }
@@ -209,6 +211,17 @@ public class WorkflowInstanceDtoFactory(
     private static IEnumerable<string> GetOwnedStepIds(StepDto[] steps)
         => steps.Where(step => step.ImportStatus == null)
             .SelectMany(step => GetOwnedStepIds(step.Children ?? []).Prepend(step.Id));
+
+    private RelatedScreenDto[] GetRelatedScreens(WorkflowInstance instance, ObjectContext context)
+        => modelService.WorkflowDefinitions.Values
+            .SelectMany(definition => definition.Screens
+                .Where(screen => screen.Relation == instance.WorkflowDefinition &&
+                                 (screen.Condition == null || screen.Condition.IsMet(context)))
+                .Select(screen => new RelatedScreenDto(
+                    screen.WorkflowDefinition ?? definition.Name,
+                    screen.Name,
+                    screen.Title ?? definition.DisplayTitle)))
+            .ToArray();
 
     private static FieldDto[] CreateFields(WorkflowDefinition workflowDefinition, ObjectContext context)
     {
