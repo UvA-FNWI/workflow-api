@@ -31,10 +31,10 @@ public record WorkflowInstanceDto(
     bool CanImpersonate,
     string[] ViewerRoles,
     InfoCardDto[] InfoCards,
+    RelatedScreenDto[] RelatedScreens,
     PreviewableFormDto[] PreviewableForms,
     bool WorkflowStopped = false,
-    BilingualString? StopMessage = null,
-    RelatedScreenDto[] RelatedScreens
+    BilingualString? StopMessage = null
 );
 
 public record FieldDto(string? Key, BilingualString Title, object? Value, bool IsHighlighted, int? Order);

@@ -200,10 +200,10 @@ public class WorkflowInstanceDtoFactory(
             canImpersonate,
             viewerRoles,
             infoCards,
+            relatedScreens,
             previewableForms,
             context.WorkflowStopped,
-            stopMessage,
-            relatedScreens
+            stopMessage
         );
         return new WorkflowLocalization(workflowDefinition).Apply(dto);
     }

@@ -114,7 +114,7 @@ public class ScreensControllerTests : ControllerTestsBase
             new Dictionary<string, BsonValue> { ["CurrentStep"] = "Start" }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var group = response.Groups!.Single(group => group.Name == "approve-subject");
@@ -245,7 +245,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles(["Student"], "Project", rows:
             [new() { ["_id"] = "child", ["CurrentStep"] = "Start" }]);
 
-        var result = await controller.GetScreenData(definition.Name, "GroupedChildren", _ct);
+        var result = await controller.GetScreenData(definition.Name, "GroupedChildren", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal("child", Assert.Single(Assert.Single(response.Groups!).Rows).Id);
@@ -276,7 +276,7 @@ public class ScreensControllerTests : ControllerTestsBase
             new Dictionary<string, BsonValue> { ["_id"] = "running", ["CurrentStep"] = "Start", ["EC"] = 30 }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var groups = Assert.IsType<ScreenGroupDto[]>(response.Groups);
