@@ -196,7 +196,7 @@ public class ScreenDataService(
     {
         var listWorkflowDefinition = screen.WorkflowDefinition ?? workflowDefinition;
         var definition = modelService.WorkflowDefinitions[listWorkflowDefinition];
-        var hasProgressColumn = screen.Columns.Any(column => column.CurrentStep);
+        var hasProgressColumn = screen.Columns.Any(column => column.Type == ColumnType.CurrentStep);
         var progressLookups = hasProgressColumn
             ? definition.ProgressLookups.ToArray()
             : [];
@@ -249,57 +249,12 @@ public class ScreenDataService(
         return contexts;
     }
 
-    private Dictionary<string, string> BuildProjection(
-        Column[] columns,
-        string listWorkflowDefinition,
-        IEnumerable<Lookup> progressLookups)
-    {
-        if (!modelService.WorkflowDefinitions.TryGetValue(listWorkflowDefinition, out var entity))
-            throw new ArgumentException($"Entity type '{listWorkflowDefinition}' not found");
-
-        var projection = new Dictionary<string, string>();
-
-        foreach (var column in columns)
-        {
-            if (column.CurrentStep)
-                projection["CurrentStep"] = "$CurrentStep";
-            foreach (var prop in column.Properties)
-                AddLookupToProjection(projection, prop, entity);
-        }
-
-        foreach (var lookup in progressLookups)
-            AddLookupToProjection(projection, lookup, entity);
-
-        return projection;
-    }
-
     private static bool RowMatchesProperty(Dictionary<string, BsonValue> row, string propertyKey, object? expected)
     {
         if (expected == null || !row.TryGetValue(propertyKey, out var actual))
             return false;
 
         return BsonTypeMapper.MapToDotNetValue(actual)?.ToString() == expected.ToString();
-    }
-
-    private static void AddLookupToProjection(Dictionary<string, string> projection, Lookup lookup,
-        WorkflowDefinition entity)
-    {
-        switch (lookup)
-        {
-            case PropertyLookup propertyLookup:
-                var propertyName = propertyLookup.Property.Split('.')[0];
-                var mongoPath = entity.GetKey(propertyName);
-                projection.TryAdd(propertyName, mongoPath);
-                break;
-            case ComplexLookup complexLookup:
-                foreach (var arg in complexLookup.Arguments)
-                {
-                    foreach (var prop in arg.Properties)
-                        AddLookupToProjection(projection, prop, entity);
-                }
-
-                break;
-        }
     }
 
     private async Task<List<ObjectContext>> LoadData(Screen screen, WorkflowDefinition workflowDefinition,
