@@ -244,6 +244,12 @@ public class ScreenDataService(
         }
 
         var contexts = rawData.Select(row => modelService.CreateContext(listWorkflowDefinition, row)).ToList();
+        if (definition.GroupChildScreens)
+        {
+            foreach (var context in contexts)
+                context.Values["Type"] = listWorkflowDefinition;
+        }
+
         var lookups = screen.Columns.SelectMany(c => c.Properties).Concat(progressLookups).ToArray();
         await instanceService.Enrich(definition, contexts, lookups, ct, false);
         return contexts;
