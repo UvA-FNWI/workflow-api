@@ -37,7 +37,7 @@ public class ScreensControllerTests : ControllerTestsBase
                     { ["_id"] = ObjectId.GenerateNewId() }
             ]);
 
-        var result = await controller.GetScreenData("Project", "Derived", _ct);
+        var result = await controller.GetScreenData("Project", "Derived", null, _ct);
 
         var data = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(2, Assert.Single(data.Rows).Values[Assert.Single(data.Columns).Id]);
@@ -52,7 +52,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles([], "Project", "Derived",
             [new() { ["_id"] = ObjectId.GenerateNewId() }]);
 
-        var result = await controller.GetScreenData("Project", "Derived", _ct);
+        var result = await controller.GetScreenData("Project", "Derived", null, _ct);
         var data = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(0, Assert.Single(data.Rows).Values[Assert.Single(data.Columns).Id]);
     }
@@ -80,8 +80,8 @@ public class ScreensControllerTests : ControllerTestsBase
     }
 
     [Theory]
-    [InlineData(true, false, "Paused (01/08), 42 EC", "Gepauzeerd (01-08), 42 EC")]
-    [InlineData(true, true, "Paused (01/08), 42 EC", "Gepauzeerd (01-08), 42 EC")]
+    [InlineData(true, false, "Paused (01/08), 42 EC", "Gepauzeerd (01/08), 42 EC")]
+    [InlineData(true, true, "Paused (01/08), 42 EC", "Gepauzeerd (01/08), 42 EC")]
     [InlineData(false, false, "Stopped (01/08)", "Gestopt (01/08)")]
     public async Task Screens_GetScreenData_ReturnsDatedStoppedProgress(
         bool hasStopMessage, bool messageOnBranch, string english, string dutch)
@@ -117,9 +117,8 @@ public class ScreensControllerTests : ControllerTestsBase
         var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        var group = response.Groups!.Single(group => group.Name == "approve-subject");
-        var column = Assert.Single(group.Columns, column => column.ColumnType == ColumnType.CurrentStep);
-        var rows = group.Rows;
+        var column = Assert.Single(response.Columns, column => column.ColumnType == ColumnType.CurrentStep);
+        var rows = response.Groups!.Single(group => group.Name == "approve-subject").Rows;
         Assert.Collection(rows, row =>
             {
                 var progress = Assert.IsType<ProgressInformationDto>(row.Values[column.Id]);
@@ -149,7 +148,7 @@ public class ScreensControllerTests : ControllerTestsBase
             new BulkAction { Action = "First", Label = "First", Icon = new Icon { Type = "send-line" } }
         ];
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var dto = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(["Second", "First"], dto.BulkActions!.Select(action => action.Action));
@@ -174,7 +173,6 @@ public class ScreensControllerTests : ControllerTestsBase
         var screenDataDto = Assert.IsType<ScreenDataDto>(okResult.Value);
         Assert.Equal(screenName, screenDataDto.Name);
         Assert.Equal(workflowDefinition, screenDataDto.WorkflowDefinition.Name);
-        Assert.Empty(screenDataDto.Columns);
         Assert.Empty(screenDataDto.Rows);
 
         var groups = screenDataDto.Groups;
@@ -185,47 +183,6 @@ public class ScreensControllerTests : ControllerTestsBase
         Assert.Contains(groups, g => g.Name == "completed");
         // Both mocked instances are in the "Start" step, which maps to the approve-subject group
         Assert.Equal(2, groups.Single(g => g.Name == "approve-subject").Rows.Length);
-    }
-
-    [Fact]
-    public async Task Screens_GetScreenData_EvaluatesOnlyColumnsForEachGroup()
-    {
-        _modelService.WorkflowDefinitions["Project"].Screens.Single(screen => screen.Name == "Projects").Columns =
-        [
-            new Column { Property = "Title" },
-            new Column { Value = "{{ PracticalSupervisor[0] }}", Groups = ["completed"] },
-            new Column { Value = "Shared", Groups = [] },
-            new Column { Value = "Two groups", Groups = ["approve-subject", "completed"] }
-        ];
-        var controller = BuildControllerWithRoles(["Student"], "Project", "Projects",
-        [
-            new()
-            {
-                ["CurrentStep"] = "Start",
-                ["PracticalSupervisor"] = new BsonArray()
-            },
-            new()
-            {
-                ["CurrentStep"] = "Publication",
-                ["PracticalSupervisor"] = new BsonArray
-                {
-                    new BsonDocument { ["_id"] = ObjectId.GenerateNewId(), ["DisplayName"] = "Alice" }
-                }
-            }
-        ]);
-
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
-
-        var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        var proposal = response.Groups!.Single(group => group.Name == "approve-subject");
-        var completed = response.Groups!.Single(group => group.Name == "completed");
-        var empty = response.Groups!.Single(group => group.Name == "thesis-in-progress");
-        Assert.Equal([0, 2, 3], proposal.Columns.Select(column => column.Id));
-        Assert.Equal([0, 2, 3], Assert.Single(proposal.Rows).Values.Keys);
-        Assert.Equal([0, 1, 2, 3], completed.Columns.Select(column => column.Id));
-        Assert.Equal("Alice", Assert.Single(completed.Rows).Values[1]);
-        Assert.Equal([0, 2], empty.Columns.Select(column => column.Id));
-        Assert.Empty(empty.Rows);
     }
 
     [Fact]
@@ -280,13 +237,12 @@ public class ScreensControllerTests : ControllerTestsBase
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var groups = Assert.IsType<ScreenGroupDto[]>(response.Groups);
-        var stoppedGroup = groups.Single(group => group.Name == "stopped");
-        var stopped = Assert.Single(stoppedGroup.Rows);
+        var stopped = Assert.Single(groups.Single(group => group.Name == "stopped").Rows);
         Assert.Equal("stopped", stopped.Id);
         Assert.Equal("running", Assert.Single(groups.Single(group => group.Name == "approve-subject").Rows).Id);
         Assert.Equal(2, groups.Sum(group => group.Rows.Length));
 
-        var progressColumn = Assert.Single(stoppedGroup.Columns, column => column.ColumnType == ColumnType.CurrentStep);
+        var progressColumn = Assert.Single(response.Columns, column => column.ColumnType == ColumnType.CurrentStep);
         var progress = Assert.IsType<ProgressInformationDto>(stopped.Values[progressColumn.Id]);
         Assert.Equal("Stopped", progress.Text.En);
         Assert.Equal("Gestopt", progress.Text.Nl);
@@ -317,9 +273,8 @@ public class ScreensControllerTests : ControllerTestsBase
         var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        var group = response.Groups!.Single(group => group.Name == "approve-subject");
-        var progressColumn = group.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
-        var row = Assert.Single(group.Rows);
+        var progressColumn = response.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
+        var row = Assert.Single(response.Groups!.Single(group => group.Name == "approve-subject").Rows);
         var progress = Assert.IsType<ProgressInformationDto>(row.Values[progressColumn.Id]);
         Assert.Equal("Revising proposal", progress.Text.En);
         Assert.Equal(StatusColor.Red, progress.Color);
@@ -371,21 +326,20 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        var group = response.Groups!.Single(group => group.Name == "approve-subject");
-        var column = group.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
-        var rows = group.Rows;
+        var column = response.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
+        var rows = response.Groups!.Single(group => group.Name == "approve-subject").Rows;
         var revised = Assert.IsType<ProgressInformationDto>(rows[0].Values[column.Id]);
         Assert.Equal("Working (07/09) on proposal", revised.Text.En);
-        Assert.Equal("Werkt (07-09) aan voorstel", revised.Text.Nl);
+        Assert.Equal("Werkt (07/09) aan voorstel", revised.Text.Nl);
         Assert.Equal(4, rows.Length);
         Assert.All(rows.Skip(1), row =>
         {
             var initial = Assert.IsType<ProgressInformationDto>(row.Values[column.Id]);
             Assert.Equal("Working (01/09) on proposal", initial.Text.En);
-            Assert.Equal("Werkt (01-09) aan voorstel", initial.Text.Nl);
+            Assert.Equal("Werkt (01/09) aan voorstel", initial.Text.Nl);
         });
         _workflowInstanceRepoMock.Verify(repository => repository.GetAllByType("Project",
             It.Is<Dictionary<string, string>>(projection =>
@@ -414,12 +368,38 @@ public class ScreensControllerTests : ControllerTestsBase
         var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        var group = response.Groups!.Single(group => group.Name == "approve-subject");
-        var progressColumn = group.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
-        var row = Assert.Single(group.Rows);
+        var progressColumn = response.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
+        var row = Assert.Single(response.Groups!.Single(group => group.Name == "approve-subject").Rows);
         var progress = Assert.IsType<ProgressInformationDto>(row.Values[progressColumn.Id]);
         Assert.Equal("Writing proposal", progress.Text.En);
         Assert.Equal(StatusColor.Green, progress.Color);
+    }
+
+    [Fact]
+    public async Task Screens_GetScreenData_WithParentId_UsesParentScopedQuery()
+    {
+        const string parentId = "parent-1";
+        const string workflowDefinition = "Context";
+        const string screenName = "Default";
+
+        var controller = BuildControllerWithRoles(["Student"], workflowDefinition, screenName);
+        MockEmptyRelatedInstanceLookups();
+        _workflowInstanceRepoMock
+            .Setup(r => r.GetAllByParentId(parentId, workflowDefinition,
+                It.IsAny<Dictionary<string, string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Dictionary<string, BsonValue> { ["CurrentStep"] = "Start" }
+            ]);
+
+        var result = await controller.GetScreenData(workflowDefinition, screenName, parentId, _ct);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var screenData = Assert.IsType<ScreenDataDto>(ok.Value);
+        Assert.Single(screenData.Rows);
+        _workflowInstanceRepoMock.Verify(
+            r => r.GetAllByParentId(parentId, workflowDefinition,
+                It.IsAny<Dictionary<string, string>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     private ScreensController BuildControllerWithRoles(
