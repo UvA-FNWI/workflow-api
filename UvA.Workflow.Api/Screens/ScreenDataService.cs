@@ -29,7 +29,9 @@ public class ScreenDataService(
         var definition = modelService.WorkflowDefinitions[workflowDefinition];
         var localization = new WorkflowLocalization(definition);
 
-        var canCreateInstance = await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
+        var canCreateInstance = parentId != null
+            ? await CanCreateRelatedOnParent(parentId, workflowDefinition, ct)
+            : await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
 
         var contexts = parentId != null
             ? await LoadParentScopedData(screen, workflowDefinition, ct, parentId)
@@ -420,5 +422,17 @@ public class ScreenDataService(
         }
 
         return mapping;
+    }
+
+    private async Task<bool> CanCreateRelatedOnParent(string parentId, string childWorkflowDefinition, CancellationToken ct)
+    {
+        var parent = await repository.GetById(parentId, ct);
+        if (parent == null)
+            return false;
+
+        var allowedCreates = await instanceService.GetAllowedActions(parent, ct);
+        return allowedCreates.Any(action =>
+            action.Action.Type == RoleAction.CreateRelatedInstance &&
+            action.WorkflowDefinition?.Name == childWorkflowDefinition);
     }
 }
