@@ -170,6 +170,75 @@ public class HiddenAssessmentTests : ControllerTestsBase
             Assert.Empty(rows);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CombinedOverview_IncludesPagesForBothSources(bool combine)
+    {
+        var (controller, instance, _) = Build(false, false);
+        var assessment = _modelService.WorkflowDefinitions["Assessment-PP"];
+        var form = assessment.Forms.Single(f => f.Name == "Assessment");
+
+        Page CreatePage(string name, string questionName, params string[] sources)
+        {
+            var question = assessment.Properties.Single(p => p.Name == questionName);
+            return new Page
+            {
+                Name = name,
+                Sources = sources,
+                PageElements =
+                [
+                    new PageElement
+                    {
+                        Question = question.Name,
+                        QuestionDefinition = question
+                    }
+                ]
+            };
+        }
+
+        form.Pages =
+        [
+            CreatePage("Shared", "Methods", "AssessmentSupervisor", "AssessmentSecondAssessor"),
+            CreatePage("SupervisorOnly", "Structure", "AssessmentSupervisor"),
+            CreatePage("SecondAssessorOnly", "LayoutLanguage", "AssessmentSecondAssessor")
+        ];
+
+        instance.Properties["AssessmentSupervisor"]["Structure"] = "9";
+        instance.Properties["AssessmentSecondAssessor"]["LayoutLanguage"] = "8";
+
+        var response = combine
+            ? await controller.GetSubmissionResults(instance.Id, "AssessmentThesis", _ct, combine: true)
+            : await controller.GetAssessmentResults(instance.Id, _ct);
+
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        var part = Assert.Single(dto.Parts, p => p.Id == "AssessmentThesis");
+        var supervisor = Assert.Single(part.SourceResults, s => s.Id == "AssessmentSupervisor");
+        var secondAssessor = Assert.Single(part.SourceResults, s => s.Id == "AssessmentSecondAssessor");
+        var combined = Assert.IsType<SourceResultDto>(part.Combined);
+
+        Assert.Equal(
+            new[] { "Shared", "SupervisorOnly" },
+            supervisor.PageResults.Select(p => p.Name).OrderBy(n => n));
+        Assert.Equal(
+            new[] { "SecondAssessorOnly", "Shared" },
+            secondAssessor.PageResults.Select(p => p.Name).OrderBy(n => n));
+        Assert.Equal(
+            new[] { "SecondAssessorOnly", "Shared", "SupervisorOnly" },
+            combined.PageResults.Select(p => p.Name).OrderBy(n => n));
+
+        Assert.Equal(6.33m, combined.PageResults.Single(p => p.Name == "Shared").WeightedAverage);
+        Assert.Equal(9m, combined.PageResults.Single(p => p.Name == "SupervisorOnly").WeightedAverage);
+        Assert.Equal(8m, combined.PageResults.Single(p => p.Name == "SecondAssessorOnly").WeightedAverage);
+
+        var pages = Assert.IsType<UvA.Workflow.Api.Submissions.Dtos.FormDto>(part.Form).Pages;
+        Assert.All(pages, page =>
+        {
+            Assert.True(page.IsActive);
+            Assert.NotEmpty(page.Elements);
+        });
+    }
+
     private (AssessmentsController, WorkflowInstance, Role) Build(bool firstReader, bool secondReader)
     {
         var definition = _modelService.WorkflowDefinitions["Project-PP"];
