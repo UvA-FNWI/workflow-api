@@ -104,12 +104,18 @@ public class SubmissionsController(
         bool anyNewVisibleQuestions;
         var lastGeneratedDate = DateTime.Now;
 
+        var currentFormQuestionNames = form.GetCurrentPages()
+            .SelectMany(page => page.Questions)
+            .Select(question => question.Name)
+            .ToHashSet();
+
         do
         {
             anyNewVisibleQuestions = false;
             var questionStatus = await instanceService.GetQuestionStatus(instance, form, true, ct);
 
-            foreach (var (questionName, status) in questionStatus.Where(q => q.Value.IsVisible))
+            foreach (var (questionName, status) in questionStatus.Where(q =>
+                         q.Value.IsVisible && currentFormQuestionNames.Contains(q.Key)))
             {
                 if (filledQuestionIds.Contains(questionName)) continue;
 
