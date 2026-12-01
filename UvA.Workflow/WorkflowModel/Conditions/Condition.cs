@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using UvA.Workflow.Expressions;
+using YamlDotNet.Serialization.Callbacks;
 
 namespace UvA.Workflow.WorkflowModel.Conditions;
 
@@ -22,30 +23,12 @@ public class Condition
     /// <summary>
     /// Require all of these conditions to be met
     /// </summary>
-    public And? And
-    {
-        get;
-        set
-        {
-            if (value != null && Or != null)
-                throw new InvalidOperationException("A condition cannot have both 'and' and 'or'.");
-            field = value;
-        }
-    }
+    public And? And { get; set; }
 
     /// <summary>
     /// Require at least one of these conditions to be met
     /// </summary>
-    public Or? Or
-    {
-        get;
-        set
-        {
-            if (value != null && And != null)
-                throw new InvalidOperationException("A condition cannot have both 'and' and 'or'.");
-            field = value;
-        }
-    }
+    public Or? Or { get; set; }
 
     /// <summary>
     /// Check if an event has occurred
@@ -77,11 +60,10 @@ public class Condition
     [JsonIgnore] [YamlIgnore] public Condition? NamedCondition { get; set; }
 
     internal CompositeCondition? Composite => And ?? (CompositeCondition?)Or;
-    internal IConditionPart? LocalPart => Value ?? Composite ?? Date ?? Deadline ?? (IConditionPart?)Event;
-    public IConditionPart? Part => LocalPart ?? NamedCondition?.Part;
+
+    public IConditionPart Part => Value ?? Composite ?? Date ?? Deadline ?? Event ?? NamedCondition?.Part!;
 
     public IEnumerable<Lookup> Properties => Part?.Properties ?? [];
-    internal Lookup[] Dependants => Part?.Dependants ?? [];
 
     [JsonIgnore]
     [YamlIgnore]
@@ -92,6 +74,14 @@ public class Condition
             : []);
 
     public static implicit operator Condition(string name) => new() { Name = name };
+
+    [OnDeserialized]
+    private void ValidateParts()
+    {
+        IConditionPart?[] parts = [Value, And, Or, Event, Date, Deadline];
+        if (parts.Count(part => part != null) > 1)
+            throw new InvalidOperationException("A condition can have at most one check.");
+    }
 }
 
 public interface IConditionPart

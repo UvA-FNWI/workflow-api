@@ -32,11 +32,11 @@ public class ConditionSchemaTests
             Assert.Empty(resolved.Validate("""
                                            {"name":"Review","ends":{"and":[{"event":"Approved"}],"or":null}}
                                            """));
+            Assert.Empty(resolved.Validate("""
+                                           {"name":"Review","ends":{"value":{"property":"Score","equal":"1"},"date":null}}
+                                           """));
             Assert.NotEmpty(resolved.Validate("""
                                               {"name":"Review","ends":{"logical":{"operator":"Or","children":[{"event":"Approved"}]}}}
-                                              """));
-            Assert.NotEmpty(resolved.Validate("""
-                                              {"name":"Review","ends":{"and":[{"event":"Approved"}],"or":[{"event":"Waived"}]}}
                                               """));
         }
         finally

@@ -861,19 +861,24 @@ public partial class ModelParser
         var activeNames = new HashSet<string>();
         Resolve(condition);
 
-        void Resolve(Condition current)
+        void Resolve(Condition? current)
         {
-            if (current.Name is { } name)
+            if (current?.Name is { } name)
             {
-                if (!activeNames.Add(name))
-                    throw new Exception($"Cyclic condition reference: {name}");
-                current.NamedCondition = NamedConditions.FirstOrDefault(c => c.Name == name)
-                                         ?? throw new Exception($"Condition {name} not found");
-                current.NamedCondition.Composite?.ForEach(Resolve);
-                activeNames.Remove(name);
+                var definition = NamedConditions.FirstOrDefault(c => c.Name == name)
+                                 ?? throw new Exception($"Condition {name} not found");
+                if (current.Part == null)
+                {
+                    if (!activeNames.Add(name))
+                        throw new Exception($"Cyclic condition reference: {name}");
+
+                    definition.Composite?.ForEach(Resolve);
+                    activeNames.Remove(name);
+                    current.NamedCondition = definition;
+                }
             }
 
-            current.Composite?.ForEach(Resolve);
+            current?.Composite?.ForEach(Resolve);
         }
     }
 

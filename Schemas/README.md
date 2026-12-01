@@ -12,8 +12,9 @@ serving or copying them.
 The API serves these files at `/Schemas/{name}.json`. After regenerating schemas,
 rebuild the API to copy them into its output directory.
 
-Use `and:` and `or:` for lists of conditions. Each group uses one operator and
-can contain nested groups, individual checks, or names of reusable conditions.
+Use at most one check field per condition. Use `and:` or `or:` for a list of
+conditions. Each list can contain nested groups, inline checks, and names of
+reusable conditions.
 
 Text properties use `control: TextArea`, `Email`, or `Phone`. Omit `control` for
 ordinary text. Choice and reference properties

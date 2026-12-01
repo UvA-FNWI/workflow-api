@@ -2,8 +2,8 @@ namespace UvA.Workflow.WorkflowModel.Conditions;
 
 public abstract class CompositeCondition : List<Condition>, IConditionPart
 {
-    public Lookup[] Dependants => this.SelectMany(child => child.Dependants).ToArray();
-    public IEnumerable<Lookup> Properties => this.SelectMany(child => child.Properties);
+    public Lookup[] Dependants => this.SelectMany(child => child.Part.Dependants).ToArray();
+    public IEnumerable<Lookup> Properties => this.SelectMany(child => child.Part.Properties);
 
     public abstract bool IsMet(ObjectContext context);
 }

@@ -10,7 +10,7 @@ public static class ConditionExtensions
                 return true;
 
             context.EnsureInputsAvailable(condition.Properties);
-            var isMet = condition.LocalPart?.IsMet(context) ?? condition.NamedCondition?.IsMet(context)
+            var isMet = condition.NamedCondition?.IsMet(context) ?? condition.Part?.IsMet(context)
                 ?? throw new InvalidOperationException("Condition has no check.");
             return isMet != condition.Not;
         }
@@ -19,22 +19,36 @@ public static class ConditionExtensions
         /// Recursively extracts all event IDs from a condition tree
         /// </summary>
         public IEnumerable<string> GetAllEventIds()
-            => condition?.Part switch
+        {
+            if (condition == null)
+                return [];
+
+            var part = condition.Part;
+
+            return part switch
             {
-                EventCondition e => [e.Id],
-                CompositeCondition composite => composite.SelectMany(child => child.GetAllEventIds()),
+                EventCondition eventCond => [eventCond.Id],
+                CompositeCondition composite => composite.SelectMany(c => c.GetAllEventIds()),
                 _ => []
             };
+        }
 
         /// <summary>
         /// Recursively extracts all Value parts from a condition tree
         /// </summary>
         public IEnumerable<Value> GetAllValues()
-            => condition?.Part switch
+        {
+            if (condition == null)
+                return [];
+
+            var part = condition.Part;
+
+            return part switch
             {
                 Value value => [value],
-                CompositeCondition composite => composite.SelectMany(child => child.GetAllValues()),
+                CompositeCondition composite => composite.SelectMany(c => c.GetAllValues()),
                 _ => []
             };
+        }
     }
 }

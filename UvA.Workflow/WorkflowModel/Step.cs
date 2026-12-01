@@ -307,9 +307,9 @@ public class Step : INamed, IDeclaredKeys, ITemplateConsumer
             return context?.ImportedSteps.GetValueOrDefault(Name) is { } owner
                 ? owner.Step.GetEndDate(owner.Instance, owner.Definition, owner.Context)
                 : null;
-        if (Ends?.Composite is { Count: > 0 } conditions && conditions.All(c => c.Event != null))
+        if (Ends?.Composite is { Count: > 0 } composite && composite.All(c => c.Event != null))
         {
-            var dates = conditions
+            var dates = composite
                 .Select(c => instance.Events.GetValueOrDefault(c.Event!.Id))
                 .Where(evt => evt?.Date != null && EventSuppressionHelper.IsEventActive(evt.Id, instance, workflowDef))
                 .Select(evt => evt!.Date!.Value)
@@ -317,7 +317,7 @@ public class Step : INamed, IDeclaredKeys, ITemplateConsumer
 
             if (dates.Length == 0) return null;
 
-            return conditions switch
+            return composite switch
             {
                 And => dates.Max(),
                 Or => dates.Min(),

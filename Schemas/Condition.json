@@ -3,20 +3,6 @@
   "title": "Condition",
   "type": "object",
   "description": "Represents a logical condition",
-  "not": {
-    "required": [
-      "and",
-      "or"
-    ],
-    "properties": {
-      "and": {
-        "type": "array"
-      },
-      "or": {
-        "type": "array"
-      }
-    }
-  },
   "additionalProperties": false,
   "properties": {
     "not": {
