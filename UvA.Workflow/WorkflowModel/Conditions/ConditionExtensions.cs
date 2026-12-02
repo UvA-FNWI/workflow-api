@@ -6,13 +6,10 @@ public static class ConditionExtensions
     {
         public bool IsMet(ObjectContext context)
         {
-            if (condition == null)
-                return true;
-
-            context.EnsureInputsAvailable(condition.Properties);
-            var isMet = condition.NamedCondition?.IsMet(context) ?? condition.Part?.IsMet(context)
-                ?? throw new InvalidOperationException("Condition has no check.");
-            return isMet != condition.Not;
+            context.EnsureInputsAvailable(condition?.Properties ?? []);
+            return condition?.Not == true
+                ? !condition.Part.IsMet(context)
+                : condition?.Part.IsMet(context) != false;
         }
 
         /// <summary>

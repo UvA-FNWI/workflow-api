@@ -857,29 +857,14 @@ public partial class ModelParser
     private void PreProcess(Condition? condition)
     {
         if (condition == null) return;
-
-        var activeNames = new HashSet<string>();
-        Resolve(condition);
-
-        void Resolve(Condition? current)
+        if (condition.Name is not null)
         {
-            if (current?.Name is { } name)
-            {
-                var definition = NamedConditions.FirstOrDefault(c => c.Name == name)
-                                 ?? throw new Exception($"Condition {name} not found");
-                if (current.Part == null)
-                {
-                    if (!activeNames.Add(name))
-                        throw new Exception($"Cyclic condition reference: {name}");
-
-                    definition.Composite?.ForEach(Resolve);
-                    activeNames.Remove(name);
-                    current.NamedCondition = definition;
-                }
-            }
-
-            current?.Composite?.ForEach(Resolve);
+            condition.NamedCondition = NamedConditions.FirstOrDefault(c => c.Name == condition.Name);
+            if (condition.NamedCondition == null)
+                throw new Exception($"Condition {condition.Name} not found");
         }
+
+        condition.Composite?.ForEach(PreProcess);
     }
 
     private void PreProcess(Choice choice)

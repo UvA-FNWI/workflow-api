@@ -189,9 +189,8 @@ public partial class ModelParser
     {
         if (c.Not)
             throw new Exception($"resetParentStep: negated conditions cannot be reset by suppression ({where})");
-        if (c.NamedCondition is { } named)
-            return PositiveEvents(named, $"{where} via named condition '{c.Name}'");
-
+        if (c.Name != null)
+            return PositiveEvents(c.NamedCondition!, $"{where} via named condition '{c.Name}'");
         return c.Part switch
         {
             EventCondition e => [e.Id],

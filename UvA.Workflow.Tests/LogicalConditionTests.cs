@@ -7,36 +7,35 @@ namespace UvA.Workflow.Tests;
 public class LogicalConditionTests
 {
     [Theory]
-    [InlineData("Submitted", "Approved", false, false, true)]
-    [InlineData("Resubmitted", "Waived", false, false, true)]
-    [InlineData("Submitted", null, false, false, false)]
-    [InlineData(null, "Approved", false, false, false)]
-    [InlineData("Submitted", "Approved", true, false, false)]
-    [InlineData("Submitted", "Approved", true, true, true)]
+    [InlineData("Submitted", "Approved", false, true)]
+    [InlineData("Resubmitted", "Waived", false, true)]
+    [InlineData("Submitted", null, false, false)]
+    [InlineData(null, "Approved", false, false)]
+    [InlineData("Submitted", "Approved", true, false)]
     public void NestedAndOrConditions_EvaluateNamedChildren(string? submission, string? decision, bool isRejected,
-        bool negateReference, bool expected)
+        bool expected)
     {
         var parser = new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
-            ["Project/Conditions/HasSubmitted.yaml"] = "event: Submitted",
-            ["Project/Conditions/NotRejected.yaml"] = "event: Rejected\nnot: true",
+            ["Project/Conditions/HasApproved.yaml"] = "event: Approved",
+            ["Project/Conditions/HasRejected.yaml"] = "event: Rejected",
             ["Project/Conditions/HasSubmission.yaml"] = """
                                                         or:
-                                                          - HasSubmitted
+                                                          - event: Submitted
                                                           - event: Resubmitted
                                                         """,
-            ["Project/Steps/Review.yaml"] = $$"""
-                                              ends:
-                                                and:
-                                                  - HasSubmission
-                                                  - or:
-                                                      - event: Approved
-                                                      - event: Waived
-                                                  - name: NotRejected
-                                                    not: {{(negateReference ? "true" : "false")}}
-                                                or: null
-                                              """
+            ["Project/Steps/Review.yaml"] = """
+                                            ends:
+                                              and:
+                                                - HasSubmission
+                                                - or:
+                                                    - HasApproved
+                                                    - event: Waived
+                                                - name: HasRejected
+                                                  not: true
+                                              or: null
+                                            """
         }));
         var condition = parser.WorkflowDefinitions["Project"].Steps.Single().Ends;
         var context = new ObjectContext(new Dictionary<Lookup, object?>());
@@ -55,40 +54,45 @@ public class LogicalConditionTests
         var parser = new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
-            ["Project/Conditions/NotSubmitted.yaml"] = "event: Submitted\nnot: true",
-            ["Project/Steps/Review.yaml"] = "ends:\n  name: NotSubmitted\n  event: Submitted"
+            ["Project/Conditions/HasApproved.yaml"] = "event: Approved",
+            ["Project/Steps/Review.yaml"] = "ends:\n  name: HasApproved\n  event: Submitted"
         }));
 
         var condition = Assert.IsType<Condition>(parser.WorkflowDefinitions["Project"].Steps.Single().Ends);
-        Assert.Null(condition.NamedCondition);
-        Assert.False(condition.IsMet(new ObjectContext([])));
+        var context = new ObjectContext(new Dictionary<Lookup, object?>
+        {
+            ["ApprovedEvent"] = DateTime.UnixEpoch,
+            ["ApprovedEventActive"] = true
+        });
+        Assert.NotNull(condition.NamedCondition);
+        Assert.False(condition.IsMet(context));
     }
 
-    [Theory]
-    [InlineData("Missing", "Condition Missing not found")]
-    [InlineData("Group", "Cyclic condition reference: Group")]
-    public void ModelParser_RejectsInvalidReferencesInsideNamedGroups(string reference, string message)
+    [Fact]
+    public void ModelParser_RejectsMissingReferenceInsideInlineGroup()
     {
         var exception = Assert.Throws<Exception>(() => new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
-            ["Project/Conditions/Group.yaml"] = $"and:\n  - {reference}",
-            ["Project/Steps/Review.yaml"] = "ends: Group"
+            ["Project/Steps/Review.yaml"] = "ends:\n  and:\n    - Missing"
         })));
 
-        Assert.Equal(message, exception.Message);
+        Assert.Equal("Condition Missing not found", exception.Message);
     }
 
     [Fact]
-    public void ModelParser_UsesNamedGroupEventsForResetParentStep()
+    public void ModelParser_UsesOrGroupEventsForResetParentStep()
     {
         var parser = new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Flow]",
-            ["Project/Conditions/Submission.yaml"] = "or:\n  - HasSubmitted\n  - event: Resubmitted",
-            ["Project/Conditions/HasSubmitted.yaml"] = "event: Submitted",
             ["Project/Steps/Flow.yaml"] = "children: [Submit, Review]",
-            ["Project/Steps/Submit.yaml"] = "ends: Submission",
+            ["Project/Steps/Submit.yaml"] = """
+                                            ends:
+                                              or:
+                                                - event: Submitted
+                                                - event: Resubmitted
+                                            """,
             ["Project/Steps/Review.yaml"] = """
                                             events:
                                               - name: Reset
