@@ -31,6 +31,7 @@ public record ScreenDataDto(
 public record ScreenGroupDto(
     string Name,
     BilingualString Title,
+    ScreenColumnDto[] Columns,
     ScreenRowDto[] Rows);
 
 public record ScreenColumnDto(
@@ -42,8 +43,7 @@ public record ScreenColumnDto(
     SortDirection? DefaultSort,
     bool Link,
     ColumnType ColumnType,
-    DataType DataType,
-    string[] Groups)
+    DataType DataType)
 {
     public static ScreenColumnDto Create(Column column, int id)
     {
@@ -57,8 +57,7 @@ public record ScreenColumnDto(
             column.DefaultSort,
             column.Link,
             column.Type,
-            dataType,
-            column.Groups ?? []);
+            dataType);
     }
 
     private static DataType GetDataType(Column column)

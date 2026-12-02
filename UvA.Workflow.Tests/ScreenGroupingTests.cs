@@ -1,5 +1,3 @@
-using UvA.Workflow.Api.Screens.Dtos;
-
 namespace UvA.Workflow.Tests;
 
 public class ScreenGroupingConfigurationTests
@@ -21,7 +19,7 @@ public class ScreenGroupingConfigurationTests
     }
 
     [Fact]
-    public void ExposesConfiguredColumnGroups()
+    public void ParsesConfiguredColumnGroups()
     {
         var model = Parse(Screen("""
                                  - name: subject
@@ -44,12 +42,12 @@ public class ScreenGroupingConfigurationTests
                                         groups: []
                                       """));
 
-        var columns = model.WorkflowDefinitions["Project"].Screens.Single().Columns.Select(ScreenColumnDto.Create);
+        var columns = model.WorkflowDefinitions["Project"].Screens.Single().Columns;
         Assert.Collection(columns,
-            column => Assert.Empty(column.Groups),
-            column => Assert.Equal(["subject"], column.Groups),
-            column => Assert.Equal(["subject", "upload"], column.Groups),
-            column => Assert.Empty(column.Groups));
+            column => Assert.Null(column.Groups),
+            column => Assert.Equal(["subject"], column.Groups!),
+            column => Assert.Equal(["subject", "upload"], column.Groups!),
+            column => Assert.Empty(column.Groups!));
     }
 
     [Theory]
