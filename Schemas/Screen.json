@@ -169,7 +169,8 @@
       "enum": [
         "Normal",
         "CurrentStep",
-        "RelatedUsers"
+        "RelatedUsers",
+        "WorkflowType"
       ]
     },
     "FilterType": {
