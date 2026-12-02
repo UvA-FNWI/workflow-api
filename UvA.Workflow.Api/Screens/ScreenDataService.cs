@@ -262,7 +262,36 @@ public class ScreenDataService(
         if (expected == null || !row.TryGetValue(propertyKey, out var actual))
             return false;
 
-        return BsonTypeMapper.MapToDotNetValue(actual)?.ToString() == expected.ToString();
+        var expectedKey = NormalizePropertyMatchValue(expected);
+        var actualKey = NormalizePropertyMatchValue(actual);
+        if (expectedKey == null || actualKey == null)
+            return false;
+
+        return string.Equals(actualKey, expectedKey, StringComparison.Ordinal);
+    }
+
+    private static string? NormalizePropertyMatchValue(object? value)
+    {
+        if (value == null)
+            return null;
+
+        if (value is BsonValue bson)
+            value = bson.IsBsonDocument ? bson.AsBsonDocument : BsonTypeMapper.MapToDotNetValue(bson);
+
+        switch (value)
+        {
+            case InstanceUser user:
+                return user.UserName;
+            case User user:
+                return user.UserName;
+            case BsonDocument document when document.TryGetValue("UserName", out var userName) &&
+                                            userName.IsString:
+                return userName.AsString;
+            case IDictionary<string, object> map when map.TryGetValue("UserName", out var userNameObj):
+                return userNameObj?.ToString();
+            default:
+                return value.ToString();
+        }
     }
 
     private async Task<List<ObjectContext>> LoadData(Screen screen, WorkflowDefinition workflowDefinition,
@@ -424,7 +453,8 @@ public class ScreenDataService(
         return mapping;
     }
 
-    private async Task<bool> CanCreateRelatedOnParent(string parentId, string childWorkflowDefinition, CancellationToken ct)
+    private async Task<bool> CanCreateRelatedOnParent(string parentId, string childWorkflowDefinition,
+        CancellationToken ct)
     {
         var parent = await repository.GetById(parentId, ct);
         if (parent == null)
