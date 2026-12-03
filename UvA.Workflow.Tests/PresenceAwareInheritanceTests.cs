@@ -95,7 +95,7 @@ public class PresenceAwareInheritanceTests
     }
 
     [Fact]
-    public void InheritedTemplatedTitle_FillsMissingParameterTranslationBeforeSubstitution()
+    public void InheritedStepTemplate_LeavesMissingParameterTranslationEmpty()
     {
         var parser = new ModelParser(new DictionaryProvider(new()
         {
@@ -115,14 +115,25 @@ public class PresenceAwareInheritanceTests
                                                      title:
                                                        en: Working on ${caption.en}
                                                        nl: Werkt aan ${caption}
+                                                     actions:
+                                                       - name: Notify
+                                                         type: Execute
+                                                         onAction:
+                                                           - sendMail:
+                                                               subject:
+                                                                 en: "Review [${caption}]"
+                                                                 nl: "Beoordeling [${caption}]"
                                                      """,
             ["Child/Entity.yaml"] = "name: Child\ninheritsFrom: Base\nlanguages: [en]"
         }));
 
-        var title = Step(parser.WorkflowDefinitions["Child"], "Start").Title;
+        var step = Step(parser.WorkflowDefinitions["Child"], "Start");
+        var subject = Assert.Single(Assert.Single(step.Actions).OnAction).SendMail!.Subject;
 
-        Assert.Equal("Working on Voorstel", title!.En);
-        Assert.Equal("Werkt aan Voorstel", title.Nl);
+        Assert.Equal("Working on ", step.Title!.En);
+        Assert.Equal("Werkt aan Voorstel", step.Title.Nl);
+        Assert.Equal("Review []", subject!.En);
+        Assert.Equal("Beoordeling [Voorstel]", subject.Nl);
     }
 
     [Theory]

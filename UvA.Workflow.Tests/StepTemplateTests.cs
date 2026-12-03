@@ -100,7 +100,7 @@ public class StepTemplateTests
     [Theory]
     [InlineData("caption:\n    en: Proposal\n    nl: Voorstel", "Working on Proposal", "Werkt aan Voorstel")]
     [InlineData("caption: Proposal", "Working on Proposal", "Werkt aan Proposal")]
-    [InlineData("caption:\n    en: Proposal", "Working on Proposal", "Werkt aan Proposal")]
+    [InlineData("caption:\n    en: Proposal", "Working on Proposal", "Werkt aan ")]
     [InlineData("caption:\n    en: \"Student's proposal: draft\"\n    nl: \"Voorstel: concept\"",
         "Working on Student's proposal: draft", "Werkt aan Voorstel: concept")]
     public void ModelParser_SubstitutesLocalizedTemplateValues(string value, string en, string nl)
