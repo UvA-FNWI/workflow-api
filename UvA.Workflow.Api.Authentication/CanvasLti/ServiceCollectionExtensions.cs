@@ -8,9 +8,21 @@ namespace UvA.Workflow.Api.Authentication.CanvasLti;
 
 public static class ServiceCollectionExtensions
 {
+    private const string EnabledSetting = $"{CanvasLtiOptions.Section}:Enabled";
+
     public static IServiceCollection AddWorkflowCanvasLtiAuthentication(this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
+
+        if (!configuration.GetValue<bool>(EnabledSetting))
+            return services;
+
         services.Configure<CanvasLtiOptions>(configuration.GetSection(CanvasLtiOptions.Section));
         services.AddScoped<ILtiClaimsResolver, CanvasClaimsResolver>();
         services.AddScoped<CanvasLaunchTargetResolver>();
@@ -36,23 +48,20 @@ public static class ServiceCollectionExtensions
                     };
                 });
 
-        services.Configure<ForwardedHeadersOptions>(options =>
-        {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
-        });
-
         return services;
     }
 
     public static IApplicationBuilder UseWorkflowCanvasLti(this IApplicationBuilder app, IConfiguration config)
     {
+        app.UseForwardedHeaders();
+
+        if (!config.GetValue<bool>(EnabledSetting))
+            return app;
+
         var ltiOptions = config.GetSection(CanvasLtiOptions.Section).Get<CanvasLtiOptions>()
                          ?? throw new InvalidOperationException(
                              $"Missing {CanvasLtiOptions.Section} configuration");
 
-        app.UseForwardedHeaders();
         app.UseLti(new LtiOptions
         {
             ClientId = ltiOptions.ClientId,

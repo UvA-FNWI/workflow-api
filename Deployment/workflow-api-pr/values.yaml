@@ -48,6 +48,7 @@ eduId:
     - auc.nl
 
 canvasLti:
+  enabled: false
   clientId: "104400000000000348"
   authenticateUrl: https://uvadlo-dev.instructure.com/api/lti/authorize_redirect
   jwksUrl: https://uvadlo-dev.instructure.com/api/lti/security/jwks
