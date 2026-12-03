@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using UvA.LTI;
 using UvA.Workflow.Api.Authentication;
@@ -13,13 +12,6 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddWorkflowCanvasLtiAuthentication(this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.Configure<ForwardedHeadersOptions>(options =>
-        {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
-        });
-
         if (!configuration.GetValue<bool>(EnabledSetting))
             return services;
 
@@ -53,8 +45,6 @@ public static class ServiceCollectionExtensions
 
     public static IApplicationBuilder UseWorkflowCanvasLti(this IApplicationBuilder app, IConfiguration config)
     {
-        app.UseForwardedHeaders();
-
         if (!config.GetValue<bool>(EnabledSetting))
             return app;
 
