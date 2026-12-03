@@ -13,7 +13,9 @@ public record WorkflowDefinitionDto(
     string[] Screens,
     bool CanCreateInstance,
     bool IsPropertyOnly,
-    IReadOnlyList<string> Languages
+    IReadOnlyList<string> Languages,
+    bool MessagesEnabled,
+    MessagesSettingsDto? Messages = null
 )
 {
     public static WorkflowDefinitionDto Create(WorkflowDefinition workflowDefinition,
@@ -31,7 +33,11 @@ public record WorkflowDefinitionDto(
             workflowDefinition.Screens.Select(s => s.Name).ToArray(),
             canCreateInstance,
             workflowDefinition.Steps.Count == 0,
-            languages
+            languages,
+            workflowDefinition.MessagesEnabled,
+            workflowDefinition.Messages is { Enabled: true } settings
+                ? MessagesSettingsDto.From(settings)
+                : null
         );
     }
 }

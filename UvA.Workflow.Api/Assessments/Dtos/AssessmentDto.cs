@@ -60,7 +60,7 @@ public class AssessmentDtoFactory(
         WorkflowInstance instance,
         IEnumerable<SubmissionContext> contexts,
         AssessmentConfiguration? assessmentConfig,
-        IReadOnlyDictionary<string, DomainAction[]> allowedHiddenByInstance,
+        IReadOnlyDictionary<string, DomainAction[]> allowedActionsByInstance,
         string? pageName = null,
         IReadOnlySet<(string InstanceId, string Form)>? allowedForms = null,
         ObjectContext? resolvedContext = null, CancellationToken ct = default)
@@ -90,36 +90,41 @@ public class AssessmentDtoFactory(
             foreach (var form in resultForms.Concat(definition.Forms.Where(form =>
                          form.PropertyName != null && sourceProperties.Contains(form.PropertyName))).Distinct())
                 formContexts[form] = await instanceService.CreateFormContext(owner, form, ct);
-            var allowedHidden = allowedHiddenByInstance.GetValueOrDefault(owner.Id) ?? [];
+            var allowedActions = allowedActionsByInstance.GetValueOrDefault(owner.Id) ?? [];
             decimal totalSourceWeight = partConfig.Sources.Sum(s => s.Weight);
-            var sourceResultDtos = part.SourceResults
+            var visibleSources = part.SourceResults
                 .Where(c => allowedForms == null || allowedForms.Contains((owner.Id, c.Name)))
+                .ToArray();
+            var sourceResultDtos = visibleSources
                 .Select(sourceResult =>
                 {
                     var sourceConfig = partConfig.Sources.FirstOrDefault(s => s.Name == sourceResult.Name);
                     decimal sourcePercentage = totalSourceWeight > 0 && sourceConfig != null
                         ? sourceConfig.Weight / totalSourceWeight * 100
                         : 0;
-                    return MapToSourceResultDto(owner, localization, sourceResult, pageName, allowedHidden,
+                    return MapToSourceResultDto(owner, localization, sourceResult, pageName, allowedActions,
                         formContexts, sourcePercentage, sourceConfig?.Title);
                 })
                 .ToArray();
+            var displayForm = visibleSources.Length == 1
+                ? visibleSources[0].Form
+                : part.SourceResults.FirstOrDefault()?.Form;
 
             parts.Add(new AssessmentPartDto(
                 partConfig.Name,
                 localization.Resolve(partConfig.Title ?? partConfig.Name),
                 sourceResultDtos,
                 part.SourceResults.Count > 0
-                    ? MapToSourceResultDto(owner, localization, part.Combined, null, allowedHidden, formContexts,
+                    ? MapToSourceResultDto(owner, localization, part.Combined, null, allowedActions, formContexts,
                         sourceForms: part.SourceResults.Select(s => s.Form))
                     : null,
                 RoundToTwo(part.PartPercentage),
                 partConfig.Warnings.Select(w => ToDto(w, sourceResultDtos, localization)).OfType<AssessmentWarningDto>()
                     .ToArray(),
-                part.SourceResults.Count > 0
-                    ? localization.Apply(FormDto.Create(part.SourceResults[0].Form,
-                        formContexts[part.SourceResults[0].Form]))
-                    : null
+                displayForm == null
+                    ? null
+                    : localization.Apply(FormDto.Create(displayForm, formContexts[displayForm], owner.Id,
+                        allowedActions))
             ));
         }
 
@@ -159,7 +164,7 @@ public class AssessmentDtoFactory(
     }
 
     public async Task<SourceResultDto> CreateSourceResults(SubmissionContext context,
-        IEnumerable<DomainAction> allowedHidden,
+        IEnumerable<DomainAction> allowedActions,
         string? pageName = null, CancellationToken ct = default)
     {
         var objectContext = await instanceService.CreateFormContext(context.Instance, context.Form, ct);
@@ -168,7 +173,7 @@ public class AssessmentDtoFactory(
             pageName);
         var definition = modelService.WorkflowDefinitions[context.Instance.WorkflowDefinition];
         var localization = new WorkflowLocalization(definition);
-        return MapToSourceResultDto(context.Instance, localization, sourceResult, pageName, allowedHidden,
+        return MapToSourceResultDto(context.Instance, localization, sourceResult, pageName, allowedActions,
             new Dictionary<Form, ObjectContext> { [context.Form] = objectContext });
     }
 
@@ -177,7 +182,7 @@ public class AssessmentDtoFactory(
         WorkflowLocalization localization,
         SourceResult sourceResult,
         string? pageName,
-        IEnumerable<DomainAction> allowedHidden,
+        IEnumerable<DomainAction> allowedActions,
         IReadOnlyDictionary<Form, ObjectContext> formContexts,
         decimal? percentage = null,
         BilingualString? titleOverride = null,
@@ -186,12 +191,12 @@ public class AssessmentDtoFactory(
         var form = sourceResult.Form;
 
         var questionStatuses =
-            modelService.GetQuestionStatus(instance, form, allowedHidden, context: formContexts[form]);
+            modelService.GetQuestionStatus(instance, form, allowedActions, context: formContexts[form]);
         var sourcedAnswers = new Dictionary<string, Answer>();
         if (sourceResult.IsCombined)
         {
             var sourceStatuses = sourceForms!.Select(f =>
-                modelService.GetQuestionStatus(instance, f, allowedHidden, context: formContexts[f])).ToArray();
+                modelService.GetQuestionStatus(instance, f, allowedActions, context: formContexts[f])).ToArray();
             foreach (var question in form.ActualForm.PropertyDefinitions
                          .Where(q => q.Visibility == PropertyVisibility.Hidden))
             {
@@ -205,7 +210,7 @@ public class AssessmentDtoFactory(
                 var source = question.Results!.Source!;
                 var statuses = modelService.WorkflowDefinitions[instance.WorkflowDefinition].Forms
                     .Where(f => f.PropertyName == source)
-                    .Select(f => modelService.GetQuestionStatus(instance, f, allowedHidden, context: formContexts[f])
+                    .Select(f => modelService.GetQuestionStatus(instance, f, allowedActions, context: formContexts[f])
                         .GetValueOrDefault(question.Name))
                     .OfType<QuestionStatus>().ToArray();
                 var status = statuses.FirstOrDefault(s => s.IsVisible) ?? statuses.FirstOrDefault()
@@ -285,7 +290,18 @@ public class AssessmentDtoFactory(
             sourceResult.IsCombined ? "Combined" : form.Name,
             localization.Resolve(title),
             roundedPageResults,
-            answers.Select(a => localization.Apply(_answerDtoFactory.Create(a))).ToArray(),
+            answers.Select(answer =>
+            {
+                var dto = localization.Apply(_answerDtoFactory.Create(answer));
+                if (sourceResult.IsCombined || !answer.IsVisible)
+                    return dto;
+
+                var path = form.PropertyName == null
+                    ? answer.QuestionName
+                    : $"{form.PropertyName}.{answer.QuestionName}";
+                var messages = QuestionMessagesDto.Create(form.WorkflowDefinition, instance.Id, path, allowedActions);
+                return messages == null ? dto : dto with { Messages = messages };
+            }).ToArray(),
             RoundToTwo(sourceResult.WeightedAverage),
             percentage != null ? RoundToTwo(percentage.Value) : null
         );
