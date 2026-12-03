@@ -7,8 +7,14 @@ public class InfoCard : INamed
 {
     public string Name { get; set; } = null!;
     public InfoCardType? Type { get; set; }
+
+    /// <summary>Localized card title. Use plain text for Messages cards.</summary>
     public BilingualString? Title { get; set; }
-    [YamlIgnore] public BilingualTemplate? TitleTemplate => field ??= BilingualTemplate.Create(Title);
+
+    [YamlIgnore]
+    public BilingualTemplate? TitleTemplate =>
+        Type == InfoCardType.Messages ? null : field ??= BilingualTemplate.Create(Title);
+
     public bool Enabled { get; set; } = true;
     public string[]? Sources { get; set; }
     public string[]? ExcludedSources { get; set; }
@@ -21,6 +27,11 @@ public class InfoCard : INamed
     public BilingualString? Content { get; set; }
     [YamlIgnore] public BilingualTemplate? ContentTemplate => field ??= BilingualTemplate.Create(Content);
     public Condition? Condition { get; set; }
+
+    public bool IsVisibleToRoles(IEnumerable<string> viewerRoles)
+        => Enabled && Type != null &&
+           (Sources is not { Length: > 0 } || Sources.Intersect(viewerRoles).Any()) &&
+           (ExcludedSources is not { Length: > 0 } || !ExcludedSources.Intersect(viewerRoles).Any());
 
     [YamlIgnore]
     public IEnumerable<Lookup> Properties =>
@@ -40,7 +51,8 @@ public enum InfoCardType
     RelatedUsers,
     Links,
     Text,
-    Progress
+    Progress,
+    Messages
 }
 
 public class InfoCardField : Field
