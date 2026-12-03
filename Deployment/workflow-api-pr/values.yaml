@@ -101,8 +101,6 @@ azure:
       key: SurfConext__ClientSecret
     - name: eduid-invite-proxy-milestones-role-token
       key: EduId__InvitationApiToken
-    - name: workflow-canvas-lti-key
-      key: CanvasLti__Key
     - name: workflow-impersonation-key
       key: ImpersonationKey
     - name: workflow-turnitin-token
