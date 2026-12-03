@@ -19,11 +19,13 @@ public class UserServiceEduIdTests
         Mock<IDataNoseApiClient> dataNoseApiClientMock,
         Mock<IUserRepository> userRepositoryMock,
         Mock<IOrganizationService> organizationServiceMock,
-        ILogger<UserService>? logger = null)
+        ILogger<UserService>? logger = null,
+        IMemoryCache? cache = null,
+        ModelService? model = null)
         => new(Mock.Of<ICurrentUserAccessor>(),
             userRepositoryMock.Object,
             organizationServiceMock.Object,
-            new MemoryCache(new MemoryCacheOptions()),
+            cache ?? new MemoryCache(new MemoryCacheOptions()),
             [
                 new DataNoseUserDirectory(dataNoseApiClientMock.Object),
                 new EduIdUserDirectory()
@@ -33,7 +35,7 @@ public class UserServiceEduIdTests
                 new RepositoryUserSearchSource(userRepositoryMock.Object)
             ],
             Mock.Of<IWorkflowInstanceRepository>(),
-            new ModelService(UnitTestsHelpers.CreateModelParser()),
+            model ?? new ModelService(UnitTestsHelpers.CreateModelParser()),
             logger ?? Mock.Of<ILogger<UserService>>());
 
     [Fact]
@@ -380,6 +382,41 @@ public class UserServiceEduIdTests
 
         Assert.Equal(["Coordinator"], roles);
         dataNoseApiClientMock.Verify(c => c.GetRolesByUser("internal-123", CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetRoles_InternalUser_MatchesCachedActionsAgainstTheCurrentBaseline()
+    {
+        var client = new Mock<IDataNoseApiClient>();
+        var repository = new Mock<IUserRepository>();
+        var organizations = new Mock<IOrganizationService>();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var user = new User { UserName = "internal-123", ProviderKey = UserProviderKeys.Internal };
+        client.Setup(c => c.GetRolesByUser(user.UserName, CancellationToken.None))
+            .ReturnsAsync(["Coordinator", "DN2Action.MilestonesAdmin", "DN2Action.ApiSearchPeople"]);
+
+        var before = CreateService(client, repository, organizations, cache: cache);
+        Assert.Equal(["Coordinator"], await before.GetRoles(user));
+
+        var model = new ModelService(UnitTestsHelpers.CreateModelParser(),
+            [new Role { Name = "DN2Action.MilestonesAdmin" }]);
+        var after = CreateService(client, repository, organizations, cache: cache, model: model);
+        Assert.Equal(["Coordinator", "DN2Action.MilestonesAdmin"], await after.GetRoles(user));
+        client.Verify(c => c.GetRolesByUser(user.UserName, CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetRoles_EduIdUser_DoesNotReuseCachedDataNoseRoles()
+    {
+        var client = new Mock<IDataNoseApiClient>();
+        var service = CreateService(client, new Mock<IUserRepository>(), new Mock<IOrganizationService>());
+        const string userName = "same-user-name";
+        client.Setup(c => c.GetRolesByUser(userName, CancellationToken.None)).ReturnsAsync(["Coordinator"]);
+
+        var internalUser = new User { UserName = userName, ProviderKey = UserProviderKeys.Internal };
+        var externalUser = new User { UserName = userName, ProviderKey = EduIdDirectoryKeys.ProviderKey };
+        Assert.Equal(["Coordinator"], await service.GetRoles(internalUser));
+        Assert.Empty(await service.GetRoles(externalUser));
     }
 
     [Fact]

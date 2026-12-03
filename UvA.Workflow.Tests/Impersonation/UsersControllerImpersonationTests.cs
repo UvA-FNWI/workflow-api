@@ -131,6 +131,7 @@ public class UsersControllerImpersonationTests
 
         var user = Assert.IsType<UserDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.False(user.IsSuperAdmin);
+        Assert.True(user.CanImpersonateUsers);
     }
 
     [Fact]
@@ -148,6 +149,10 @@ public class UsersControllerImpersonationTests
     public async Task Impersonate_DoesNotUseTheEffectiveUsersImpersonationGrant()
     {
         var controller = BuildController(isSuperAdmin: false, targetExists: true, impersonatedRole: "SystemAdmin");
+
+        var me = await controller.GetLoggedInUser(CancellationToken.None);
+        var user = Assert.IsType<UserDto>(Assert.IsType<OkObjectResult>(me.Result).Value);
+        Assert.False(user.CanImpersonateUsers);
 
         var result = await controller.Impersonate(new StartUserImpersonationDto(Target), CancellationToken.None);
 

@@ -11,8 +11,6 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
 {
     public const string Name = "DataNoseApiClient";
 
-    private const string ActionRolePrefix = "DN2Action.";
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
@@ -40,8 +38,8 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
             throw new Exception($"Failed to deserialize response for GetRolesForUser: {response.Content}");
 
         return dto.Roles.Select(role => role.Name)
-            .Where(name => !name.StartsWith(ActionRolePrefix, StringComparison.OrdinalIgnoreCase))
-            .Concat((dto.Actions ?? []).Select(action => ActionRolePrefix + action))
+            .Where(name => !name.StartsWith(DataNoseDirectoryKeys.ActionRolePrefix, StringComparison.OrdinalIgnoreCase))
+            .Concat((dto.Actions ?? []).Select(action => DataNoseDirectoryKeys.ActionRolePrefix + action))
             .Distinct();
     }
 

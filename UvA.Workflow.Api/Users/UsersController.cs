@@ -47,7 +47,7 @@ public class UsersController(
         var canAccessGlobalAdminTools = await rightsService.CanAccessGlobalAdminTools(actions, ct);
         return Ok(UserDto.Create(user, canAccessGlobalAdminTools) with
         {
-            CanImpersonateUsers = actions.Contains(RoleAction.ImpersonateUsers)
+            CanImpersonateUsers = await rightsService.Can(RoleAction.ImpersonateUsers, ct)
         });
     }
 
@@ -174,9 +174,7 @@ public class UsersController(
         if (string.IsNullOrWhiteSpace(realName))
             return UserNotFound;
 
-        var realUser = await userService.GetUser(realName, ct);
-        var roles = realUser is null ? [] : await userService.GetRoles(realUser, ct);
-        if (!rightsService.GetBaselineGlobalActions(roles).Contains(RoleAction.ImpersonateUsers))
+        if (!await rightsService.Can(RoleAction.ImpersonateUsers, ct))
             return Forbidden();
 
         var target = await userService.GetUser(dto.UserName, ct);

@@ -421,12 +421,13 @@ public class RightsService(
 
     public async Task<bool> Can(RoleAction action, CancellationToken ct = default)
     {
-        if (action is RoleAction.AccessGlobalAdminTools or RoleAction.ImpersonateUsers)
+        if (action == RoleAction.ImpersonateUsers)
+            return await RealUserHasBaselineGlobalAction(action, ct);
+
+        if (action == RoleAction.AccessGlobalAdminTools)
         {
             var actions = GetBaselineGlobalActions(await userService.GetRolesOfCurrentUser(ct));
-            return action == RoleAction.AccessGlobalAdminTools
-                ? await CanAccessGlobalAdminTools(actions, ct)
-                : actions.Contains(action);
+            return await CanAccessGlobalAdminTools(actions, ct);
         }
 
         var globalUserRoles = (await GetGlobalUserRoles())
@@ -434,14 +435,15 @@ public class RightsService(
         return GetRoleActionTypes(globalUserRoles).Contains(action);
     }
 
-    public async Task<bool> CanAccessGlobalAdminTools(IReadOnlySet<RoleAction> effectiveActions, CancellationToken ct)
-    {
-        if (!effectiveActions.Contains(RoleAction.AccessGlobalAdminTools))
-            return false;
+    public async Task<bool>
+        CanAccessGlobalAdminTools(IReadOnlySet<RoleAction> effectiveActions, CancellationToken ct) =>
+        effectiveActions.Contains(RoleAction.AccessGlobalAdminTools) &&
+        await RealUserHasBaselineGlobalAction(RoleAction.AccessGlobalAdminTools, ct);
 
+    private async Task<bool> RealUserHasBaselineGlobalAction(RoleAction action, CancellationToken ct)
+    {
         var realUser = await userService.GetRealUser(ct);
-        return realUser != null && GetBaselineGlobalActions(await userService.GetRoles(realUser, ct))
-            .Contains(RoleAction.AccessGlobalAdminTools);
+        return realUser != null && GetBaselineGlobalActions(await userService.GetRoles(realUser, ct)).Contains(action);
     }
 
     public IReadOnlySet<RoleAction> GetBaselineGlobalActions(IEnumerable<string> roles)
