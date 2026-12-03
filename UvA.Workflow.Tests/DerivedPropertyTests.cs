@@ -124,6 +124,20 @@ public class DerivedPropertyTests
     }
 
     [Theory]
+    [InlineData("Date!", "=2027-01-18", DateTimeKind.Unspecified, 0)]
+    [InlineData("DateTime!", "=2027-01-18T12:00:00Z", DateTimeKind.Utc, 12)]
+    public void Context_ComputesDateLiterals(string type, string expression, DateTimeKind kind, int hour)
+    {
+        var model = Parse(Properties + $"\n  - name: FixedDate\n    type: {type}\n    expression: {expression}");
+
+        var result = Assert.IsType<DateTime>(model.CreateContext(Instance()).Get("FixedDate"));
+
+        Assert.Equal(new DateTime(2027, 1, 18, hour, 0, 0, kind), result);
+        Assert.Equal(kind, result.Kind);
+    }
+
+    [Theory]
+    [InlineData("Date!", "=not-a-date")]
     [InlineData("Int", "=text")]
     [InlineData("Int", "2.5")]
     [InlineData("[Int]", "count(Parties)")]
