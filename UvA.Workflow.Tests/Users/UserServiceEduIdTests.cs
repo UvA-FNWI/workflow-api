@@ -57,7 +57,7 @@ public class UserServiceEduIdTests
         var roles = await service.GetRoles(user, CancellationToken.None);
 
         Assert.Empty(roles);
-        dataNoseApiClientMock.Verify(c => c.GetRolesByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        dataNoseApiClientMock.Verify(c => c.GetActionsByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -366,9 +366,10 @@ public class UserServiceEduIdTests
         var dataNoseApiClientMock = new Mock<IDataNoseApiClient>();
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
-        dataNoseApiClientMock.Setup(c => c.GetRolesByUser("internal-123", CancellationToken.None))
-            .ReturnsAsync(["Coordinator"]);
-        var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
+        dataNoseApiClientMock.Setup(c => c.GetActionsByUser("internal-123", CancellationToken.None))
+            .ReturnsAsync(["ManageWorkflows"]);
+        var model = new ModelService(UnitTestsHelpers.CreateModelParser(), [new Role { Name = "ManageWorkflows" }]);
+        var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock, model: model);
         var user = new User
         {
             UserName = "internal-123",
@@ -380,8 +381,8 @@ public class UserServiceEduIdTests
 
         var roles = (await service.GetRoles(user, CancellationToken.None)).ToArray();
 
-        Assert.Equal(["Coordinator"], roles);
-        dataNoseApiClientMock.Verify(c => c.GetRolesByUser("internal-123", CancellationToken.None), Times.Once);
+        Assert.Equal(["ManageWorkflows"], roles);
+        dataNoseApiClientMock.Verify(c => c.GetActionsByUser("internal-123", CancellationToken.None), Times.Once);
     }
 
     [Fact]
@@ -392,30 +393,32 @@ public class UserServiceEduIdTests
         var organizations = new Mock<IOrganizationService>();
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var user = new User { UserName = "internal-123", ProviderKey = UserProviderKeys.Internal };
-        client.Setup(c => c.GetRolesByUser(user.UserName, CancellationToken.None))
-            .ReturnsAsync(["Coordinator", "DN2Action.MilestonesAdmin", "DN2Action.ApiSearchPeople"]);
+        client.Setup(c => c.GetActionsByUser(user.UserName, CancellationToken.None))
+            .ReturnsAsync(["manageworkflows", "ApiSearchPeople"]);
 
         var before = CreateService(client, repository, organizations, cache: cache);
-        Assert.Equal(["Coordinator"], await before.GetRoles(user));
+        Assert.Empty(await before.GetRoles(user));
 
         var model = new ModelService(UnitTestsHelpers.CreateModelParser(),
-            [new Role { Name = "DN2Action.MilestonesAdmin" }]);
+            [new Role { Name = "ManageWorkflows" }]);
         var after = CreateService(client, repository, organizations, cache: cache, model: model);
-        Assert.Equal(["Coordinator", "DN2Action.MilestonesAdmin"], await after.GetRoles(user));
-        client.Verify(c => c.GetRolesByUser(user.UserName, CancellationToken.None), Times.Once);
+        Assert.Equal(["ManageWorkflows"], await after.GetRoles(user));
+        client.Verify(c => c.GetActionsByUser(user.UserName, CancellationToken.None), Times.Once);
     }
 
     [Fact]
     public async Task GetRoles_EduIdUser_DoesNotReuseCachedDataNoseRoles()
     {
         var client = new Mock<IDataNoseApiClient>();
-        var service = CreateService(client, new Mock<IUserRepository>(), new Mock<IOrganizationService>());
+        var model = new ModelService(UnitTestsHelpers.CreateModelParser(), [new Role { Name = "ManageWorkflows" }]);
+        var service = CreateService(client, new Mock<IUserRepository>(), new Mock<IOrganizationService>(),
+            model: model);
         const string userName = "same-user-name";
-        client.Setup(c => c.GetRolesByUser(userName, CancellationToken.None)).ReturnsAsync(["Coordinator"]);
+        client.Setup(c => c.GetActionsByUser(userName, CancellationToken.None)).ReturnsAsync(["ManageWorkflows"]);
 
         var internalUser = new User { UserName = userName, ProviderKey = UserProviderKeys.Internal };
         var externalUser = new User { UserName = userName, ProviderKey = EduIdDirectoryKeys.ProviderKey };
-        Assert.Equal(["Coordinator"], await service.GetRoles(internalUser));
+        Assert.Equal(["ManageWorkflows"], await service.GetRoles(internalUser));
         Assert.Empty(await service.GetRoles(externalUser));
     }
 
@@ -425,7 +428,7 @@ public class UserServiceEduIdTests
         var dataNoseApiClientMock = new Mock<IDataNoseApiClient>();
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
-        dataNoseApiClientMock.Setup(c => c.GetRolesByUser("internal-123", CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.GetActionsByUser("internal-123", CancellationToken.None))
             .ThrowsAsync(new HttpRequestException("GetRolesForUser failed: 401 Unauthorized. Body:"));
         var logger = new Mock<ILogger<UserService>>();
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock, logger.Object);
@@ -479,7 +482,7 @@ public class UserServiceEduIdTests
         var roles = await service.GetRoles(user, CancellationToken.None);
 
         Assert.Empty(roles);
-        dataNoseApiClientMock.Verify(c => c.GetRolesByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        dataNoseApiClientMock.Verify(c => c.GetActionsByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 }

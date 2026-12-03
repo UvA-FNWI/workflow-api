@@ -18,6 +18,18 @@ public class DataNoseApiClientTests
         return factory.Object;
     }
 
+    [Theory]
+    [InlineData("""{"roles":[{"name":"Coordinator"}],"actions":["ManageWorkflows"]}""", "ManageWorkflows")]
+    [InlineData("""{"roles":[{"name":"ManageWorkflows"}]}""", null)]
+    public async Task GetActionsByUser_UsesOnlyActions(string json, string? action)
+    {
+        var client = new DataNoseApiClient(CreateFactory(json));
+
+        var actions = await client.GetActionsByUser("internal-123");
+
+        Assert.Equal(action is null ? [] : [action], actions);
+    }
+
     [Fact]
     public async Task SearchPeople_MapsDepartmentCodeToOrganization()
     {

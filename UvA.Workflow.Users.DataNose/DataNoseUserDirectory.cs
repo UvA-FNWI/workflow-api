@@ -7,15 +7,10 @@ public class DataNoseUserDirectory(IDataNoseApiClient dataNoseApiClient) : IUser
     public string ProviderKey => DataNoseDirectoryKeys.ProviderKey;
 
     public Task<IEnumerable<string>> GetRoles(User user, CancellationToken ct = default)
-        => dataNoseApiClient.GetRolesByUser(user.UserName, ct);
+        => dataNoseApiClient.GetActionsByUser(user.UserName, ct);
 
     public IEnumerable<string> FilterRoles(IEnumerable<string> roles, IEnumerable<string> configuredRoleNames)
-    {
-        var configuredRoles = configuredRoleNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return roles.Where(role =>
-            !role.StartsWith(DataNoseDirectoryKeys.ActionRolePrefix, StringComparison.OrdinalIgnoreCase) ||
-            configuredRoles.Contains(role));
-    }
+        => configuredRoleNames.Intersect(roles, StringComparer.OrdinalIgnoreCase);
 
     public Task<Organization?> GetOrganization(string uid, CancellationToken ct = default)
         => dataNoseApiClient.GetOrganizationForUser(uid, ct);
