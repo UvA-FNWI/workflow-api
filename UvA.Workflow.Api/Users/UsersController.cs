@@ -43,8 +43,7 @@ public class UsersController(
         if (user == null)
             return UserNotFound;
 
-        var actions = rightsService.GetBaselineGlobalActions(await userService.GetRoles(user, ct));
-        var canAccessGlobalAdminTools = await rightsService.CanAccessGlobalAdminTools(actions, ct);
+        var canAccessGlobalAdminTools = await rightsService.Can(RoleAction.AccessGlobalAdminTools, ct);
         return Ok(UserDto.Create(user, canAccessGlobalAdminTools) with
         {
             CanImpersonateUsers = await rightsService.Can(RoleAction.ImpersonateUsers, ct)

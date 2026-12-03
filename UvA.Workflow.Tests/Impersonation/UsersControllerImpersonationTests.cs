@@ -135,6 +135,18 @@ public class UsersControllerImpersonationTests
     }
 
     [Fact]
+    public async Task GetLoggedInUser_KeepsTheSignedInUsersAdminGrantsWhileImpersonating()
+    {
+        var controller = BuildController(isSuperAdmin: true, targetExists: true, impersonatedRole: "Student");
+
+        var result = await controller.GetLoggedInUser(CancellationToken.None);
+
+        var user = Assert.IsType<UserDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.True(user.IsSuperAdmin);
+        Assert.True(user.CanImpersonateUsers);
+    }
+
+    [Fact]
     public async Task Impersonate_NonSuperAdmin_ReturnsForbidden()
     {
         var controller = BuildController(isSuperAdmin: false, targetExists: true);

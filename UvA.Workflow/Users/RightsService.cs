@@ -421,36 +421,23 @@ public class RightsService(
 
     public async Task<bool> Can(RoleAction action, CancellationToken ct = default)
     {
-        if (action == RoleAction.ImpersonateUsers)
+        if (action is RoleAction.AccessGlobalAdminTools or RoleAction.ImpersonateUsers)
             return await RealUserHasBaselineGlobalAction(action, ct);
-
-        if (action == RoleAction.AccessGlobalAdminTools)
-        {
-            var actions = GetBaselineGlobalActions(await userService.GetRolesOfCurrentUser(ct));
-            return await CanAccessGlobalAdminTools(actions, ct);
-        }
 
         var globalUserRoles = (await GetGlobalUserRoles())
             .Select(role => modelService.Roles.GetValueOrDefault(role)).OfType<Role>();
         return GetRoleActionTypes(globalUserRoles).Contains(action);
     }
 
-    public async Task<bool>
-        CanAccessGlobalAdminTools(IReadOnlySet<RoleAction> effectiveActions, CancellationToken ct) =>
-        effectiveActions.Contains(RoleAction.AccessGlobalAdminTools) &&
-        await RealUserHasBaselineGlobalAction(RoleAction.AccessGlobalAdminTools, ct);
-
     private async Task<bool> RealUserHasBaselineGlobalAction(RoleAction action, CancellationToken ct)
     {
         var realUser = await userService.GetRealUser(ct);
-        return realUser != null && GetBaselineGlobalActions(await userService.GetRoles(realUser, ct)).Contains(action);
-    }
+        if (realUser == null)
+            return false;
 
-    public IReadOnlySet<RoleAction> GetBaselineGlobalActions(IEnumerable<string> roles)
-    {
-        var assignedRoles = roles.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return GetRoleActionTypes(modelService.BaselineGlobalRoles.Where(role => assignedRoles.Contains(role.Name)))
-            .ToHashSet();
+        var assignedRoles = (await userService.GetRoles(realUser, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var baselineRoles = modelService.BaselineGlobalRoles.Where(role => assignedRoles.Contains(role.Name));
+        return GetRoleActionTypes(baselineRoles).Contains(action);
     }
 
     private static IEnumerable<RoleAction> GetRoleActionTypes(IEnumerable<Role> roles) =>
