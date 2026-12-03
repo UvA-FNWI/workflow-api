@@ -8,6 +8,7 @@ namespace UvA.Workflow.Persistence;
 public class S3ArtifactService : IArtifactService
 {
     private readonly IMinioClient _minioClient;
+    private readonly string _bucketName;
 
     private readonly record struct SaveArtifactRequest(
         string ArtifactId,
@@ -19,6 +20,7 @@ public class S3ArtifactService : IArtifactService
     public S3ArtifactService(IOptions<S3Config> config)
     {
         var s3Config = config.Value;
+        _bucketName = s3Config.BucketName;
         var uri = new Uri(s3Config.ServiceUrl);
 
         _minioClient = new MinioClient()
@@ -33,7 +35,7 @@ public class S3ArtifactService : IArtifactService
     {
         // First, get the object metadata
         var statObjectArgs = new StatObjectArgs()
-            .WithBucket(Buckets.Milestones)
+            .WithBucket(_bucketName)
             .WithObject(artifactId);
 
         var objectStat = await _minioClient.StatObjectAsync(statObjectArgs, ct);
@@ -66,7 +68,7 @@ public class S3ArtifactService : IArtifactService
     private async Task<ArtifactInfo> SaveArtifact(SaveArtifactRequest request, CancellationToken ct)
     {
         await UploadFileAsync(
-            Buckets.Milestones,
+            _bucketName,
             request.ArtifactId,
             request.Stream,
             request.ContentType,
@@ -98,7 +100,7 @@ public class S3ArtifactService : IArtifactService
         var ms = new MemoryStream();
         await _minioClient.GetObjectAsync(
             new GetObjectArgs()
-                .WithBucket(Buckets.Milestones)
+                .WithBucket(_bucketName)
                 .WithObject(artifactId)
                 .WithCallbackStream(stream => stream.CopyTo(ms)),
             ct);
@@ -111,7 +113,7 @@ public class S3ArtifactService : IArtifactService
     {
         await _minioClient.RemoveObjectAsync(
             new RemoveObjectArgs()
-                .WithBucket(Buckets.Milestones)
+                .WithBucket(_bucketName)
                 .WithObject(artifactId),
             ct);
     }
