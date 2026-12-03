@@ -197,6 +197,48 @@ public class HiddenAssessmentTests : ControllerTestsBase
             Assert.Empty(rows);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChoiceResults_AreOnlyReturnedWhenTheQuestionIsVisible(bool granted)
+    {
+        var (controller, instance, viewer) = Build(false, false);
+        var definition = _modelService.WorkflowDefinitions["Assessment-PP"];
+        var conduct = new ChoicePropertyDefinition
+        {
+            Name = "Conduct", Type = "PassFail", ParentType = definition,
+            Visibility = PropertyVisibility.Hidden,
+            Values =
+            [
+                new() { Name = "Pass", Text = new BilingualString("Pass", "Voldaan"), Value = 6 },
+                new() { Name = "Fail", Text = new BilingualString("Fail", "Niet voldaan"), Value = 1 }
+            ]
+        };
+        definition.Properties.Add(conduct);
+        definition.Forms.Single(f => f.Name == "Assessment").Pages.Add(new Page
+        {
+            Name = "Ethics", PageElements = [new() { Question = conduct.Name, QuestionDefinition = conduct }]
+        });
+        instance.Properties["AssessmentSupervisor"][conduct.Name] = "Pass";
+        instance.Properties["AssessmentSecondAssessor"][conduct.Name] = "Pass";
+        if (granted)
+            foreach (var form in new[] { "AssessmentSupervisor", "AssessmentSecondAssessor" })
+                viewer.Actions.Add(new()
+                {
+                    Type = RoleAction.ViewHidden, Form = form, PropertyDefinition = conduct.Name
+                });
+
+        var response = await controller.GetSubmissionResults(instance.Id, "AssessmentThesis", _ct, combine: true);
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        var part = Assert.Single(dto.Parts);
+
+        foreach (var result in part.SourceResults.Append(part.Combined!))
+        {
+            var page = Assert.Single(result.PageResults, p => p.Name == "Ethics");
+            Assert.Equal(granted, page.Choice != null);
+        }
+    }
+
     private (AssessmentsController, WorkflowInstance, Role) Build(bool firstReader, bool secondReader)
     {
         var definition = _modelService.WorkflowDefinitions["Project-PP"];

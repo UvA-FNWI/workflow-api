@@ -6,6 +6,8 @@ namespace UvA.Workflow.Assessments;
 
 public static class AssessmentHelpers
 {
+    private const decimal PassThreshold = 5.5m;
+
     public static (decimal Unrounded, float Rounded) CalculateFinalGrade(AssessmentConfiguration config,
         IEnumerable<AssessmentPartResult> partResults)
     {
@@ -32,7 +34,7 @@ public static class AssessmentHelpers
         var rounded = config switch
         {
             { GradingBasis: GradingBasis.PassFail }
-                => grade >= 5.5m ? 1f : 0f,
+                => grade >= PassThreshold ? 1f : 0f,
             { GradeGap: true } when grade is > 5m and < 6m
                 => (float)Math.Round(grade, 0, MidpointRounding.AwayFromZero),
             { GradingBasis: GradingBasis.Half }
@@ -113,7 +115,8 @@ public static class AssessmentHelpers
                                                                   (double)entry.Weight) / (double)totalWeight,
                                     Weight = question.Weight,
                                     Percentage = question.Percentage
-                                }).ToList()
+                                }).ToList(),
+                            Choice = CombineChoices(results.Select(entry => entry.Page.Choice).ToArray())
                         };
                     }).ToList()
                 : [],
@@ -141,12 +144,12 @@ public static class AssessmentHelpers
         var totalWeight = pageWeights.Values.Sum() ?? 0;
 
         var pageResults = pages
-            .Where(page =>
-                page.Questions.OfType<WeightedPropertyDefinition>().Any(field =>
-                    field.Calculation != null)) // Filter out pages without calculation
             .Where(page => string.IsNullOrEmpty(pageName) || page.Name == pageName)
             .Select(page =>
             {
+                if (!page.Questions.OfType<WeightedPropertyDefinition>().Any(field => field.Calculation != null))
+                    return CalculateChoicePageResult(page, form, context);
+
                 var questions = page.Questions
                     .OfType<WeightedPropertyDefinition>()
                     .Where(field => field.Calculation != null)
@@ -182,7 +185,9 @@ public static class AssessmentHelpers
                     Sum = CalculatePageSum(questions),
                     QuestionResults = questions
                 };
-            }).ToList();
+            })
+            .OfType<PageResult>()
+            .ToList();
 
         return new SourceResult
         {
@@ -192,6 +197,46 @@ public static class AssessmentHelpers
             Form = form
         };
     }
+
+    private static PageResult? CalculateChoicePageResult(Page page, Form form, ObjectContext context)
+    {
+        var questions = page.Questions
+            .OfType<ChoicePropertyDefinition>()
+            .Where(field => field.Values?.Any(v => v.Value != null) == true)
+            .Where(field => field.Condition.IsMet(context))
+            .ToArray();
+        if (questions.Length == 0) return null;
+
+        var chosen = questions.Select(field =>
+        {
+            var answer = context.Get(form.PropertyName != null
+                ? $"{form.PropertyName}.{field.Name}"
+                : field.Name) as string;
+            return field.Values!.FirstOrDefault(v => v.Name == answer);
+        }).ToArray();
+        if (chosen.Any(choice => choice?.Value == null))
+            return new PageResult { Name = page.Name };
+
+        var outcome = chosen.FirstOrDefault(choice => !IsPass(choice!)) ?? chosen[0]!;
+        return new PageResult
+        {
+            Name = page.Name,
+            Choice = new PageChoiceResult
+            {
+                Name = outcome.Name,
+                Text = outcome.Text ?? outcome.Name,
+                Passed = IsPass(outcome),
+                QuestionNames = questions.Select(field => field.Name).ToList()
+            }
+        };
+    }
+
+    private static bool IsPass(Choice choice) => (decimal)choice.Value!.Value >= PassThreshold;
+
+    private static PageChoiceResult? CombineChoices(IReadOnlyCollection<PageChoiceResult?> choices) =>
+        choices.Count == 0 || choices.Any(choice => choice == null)
+            ? null
+            : choices.FirstOrDefault(choice => !choice!.Passed) ?? choices.First();
 
     private static decimal CalculatePageSum(ICollection<QuestionResult> results) =>
         results
