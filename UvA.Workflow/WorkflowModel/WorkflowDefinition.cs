@@ -32,6 +32,11 @@ public partial class WorkflowDefinition : INamed, IDeclaredKeys
     public BilingualString DisplayTitle => Title ?? Name;
 
     /// <summary>
+    /// Localized description of the entity type
+    /// </summary>
+    public BilingualString? Description { get; set; }
+
+    /// <summary>
     /// Languages for workflow text. Omit to inherit from the parent or default to English and Dutch.
     /// </summary>
     public string[]? Languages { get; set; }
