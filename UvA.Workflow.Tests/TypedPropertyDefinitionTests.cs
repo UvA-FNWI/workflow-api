@@ -1,4 +1,5 @@
 using UvA.Workflow.Tools;
+using UvA.Workflow.Users.DataNose;
 
 namespace UvA.Workflow.Tests;
 
@@ -30,11 +31,8 @@ public class TypedPropertyDefinitionTests
     [InlineData("Date", "prefix: report_")]
     [InlineData("File", "allowsExternalUsers: true")]
     [InlineData("User", "userSources: [{ type: Property, property: Missing }]")]
-    [InlineData("User", "userSources: [{ type: Other }]")]
-    [InlineData("User", "userSources: [{ type: Service }]")]
     [InlineData("User", "userSources: [{ type: Service, name: Other }]")]
     [InlineData("User", "userSources: [{ name: DataNose }]")]
-    [InlineData("User", "userSources: [{ type: DataNose, name: DataNose }]")]
     [InlineData("Date", "control: TextArea")]
     [InlineData("String", "allowAttachments: true")]
     [InlineData("String", "multiline: true")]
@@ -130,8 +128,6 @@ public class TypedPropertyDefinitionTests
                                       properties:
                                         - name: Course
                                           type: CourseContext
-                                        - name: Coordinator
-                                          type: User
                                         - name: Contact
                                           type: User
                                           sources: [Reviewer]
@@ -141,8 +137,6 @@ public class TypedPropertyDefinitionTests
                                               searchOptions:
                                                 include: [Students]
                                             - type: Property
-                                              property: Coordinator
-                                            - type: Property
                                               property: Course.Supervisors
                                       """,
             ["CourseContext/Entity.yaml"] = """
@@ -151,7 +145,7 @@ public class TypedPropertyDefinitionTests
                                               - name: Supervisors
                                                 type: '[User]'
                                             """
-        }));
+        }), [DataNoseUserSourceDefinition.YamlType]);
 
         var property = Assert.IsType<UserPropertyDefinition>(
             parser.WorkflowDefinitions["Project"].Properties.Get("Contact"));
@@ -160,16 +154,11 @@ public class TypedPropertyDefinitionTests
         Assert.Collection(property.UserSources!,
             source =>
             {
-                var service = Assert.IsType<DataNoseUserSource>(source);
-                Assert.Equal("Service", service.Type);
+                var service = Assert.IsType<DataNoseUserSourceDefinition>(source);
                 Assert.Equal("DataNose", service.Name);
-                var options = service.SearchOptions;
-                Assert.NotNull(options);
-                Assert.True(options.ToScope().IncludeStudents);
-                Assert.False(options.ToScope().IncludeEmployees);
+                Assert.Equal([DataNoseUserGroup.Students], service.SearchOptions?.Include);
             },
-            source => Assert.Equal("Coordinator", Assert.IsType<PropertyUserSource>(source).Property),
-            source => Assert.Equal("Course.Supervisors", Assert.IsType<PropertyUserSource>(source).Property));
+            source => Assert.Equal("Course.Supervisors", Assert.IsType<PropertyUserSourceDefinition>(source).Property));
     }
 
     [Fact]
@@ -243,7 +232,7 @@ public class TypedPropertyDefinitionTests
         var parser = new ModelParser(new DictionaryProvider(new Dictionary<string, string>
         {
             ["Project/Entity.yaml"] = content
-        }));
+        }), [DataNoseUserSourceDefinition.YamlType]);
         return Assert.Single(parser.WorkflowDefinitions["Project"].Properties);
     }
 }

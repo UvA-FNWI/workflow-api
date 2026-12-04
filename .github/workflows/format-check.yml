@@ -20,8 +20,7 @@ jobs:
         with:
           dotnet-version: '10.x'
       - name: Check schemas
-        working-directory: UvA.Workflow.SchemaGenerator
-        run: dotnet run
+        run: dotnet run --project UvA.Workflow.Validator -- --generate-schemas
       - name: Get changed C# files
         id: changed-cs-files
         uses: tj-actions/changed-files@24d32ffd492484c1d75e0c0b894501ddb9d30d62 # v47

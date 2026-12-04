@@ -2080,17 +2080,16 @@
       "type": "object",
       "oneOf": [
         {
-          "$ref": "#/definitions/DataNoseUserSource"
+          "$ref": "#/definitions/DataNoseUserSourceDefinition"
         },
         {
-          "$ref": "#/definitions/PropertyUserSource"
+          "$ref": "#/definitions/PropertyUserSourceDefinition"
         }
       ]
     },
-    "DataNoseUserSource": {
-      "title": "DataNoseUserSource",
+    "DataNoseUserSourceDefinition": {
+      "title": "DataNoseUserSourceDefinition",
       "type": "object",
-      "description": "Searches the existing directory.",
       "additionalProperties": false,
       "required": [
         "name",
@@ -2103,7 +2102,6 @@
               "type": "null"
             },
             {
-              "description": "Limits the directory search to the specified user groups.",
               "$ref": "#/definitions/DataNoseSearchOptions"
             }
           ]
@@ -2130,22 +2128,21 @@
       "properties": {
         "include": {
           "type": "array",
-          "description": "User groups to include in the directory search.",
           "items": {
-            "$ref": "#/definitions/UserSearchGroup"
+            "$ref": "#/definitions/DataNoseUserGroup"
           }
         }
       }
     },
-    "UserSearchGroup": {
+    "DataNoseUserGroup": {
       "type": "string",
       "enum": [
         "Employees",
         "Students"
       ]
     },
-    "PropertyUserSource": {
-      "title": "PropertyUserSource",
+    "PropertyUserSourceDefinition": {
+      "title": "PropertyUserSourceDefinition",
       "type": "object",
       "description": "Offers users stored in a workflow property.",
       "additionalProperties": false,

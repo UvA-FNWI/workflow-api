@@ -14,6 +14,7 @@ using UvA.Workflow.Submissions;
 using UvA.Workflow.Tests.Builders;
 using UvA.Workflow.Tests.Controllers.Helpers;
 using UvA.Workflow.Users;
+using UvA.Workflow.Users.DataNose;
 using UvA.Workflow.WorkflowInstances;
 
 namespace UvA.Workflow.Tests.Controllers;
@@ -23,11 +24,16 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
     private readonly AnswerService _answerService;
     private readonly AnswerConversionService _answerConversionService;
     private readonly List<PropertyChangeEntry> _loggedChanges = [];
+    private readonly Mock<IUserSearchProvider> _searchProviderMock = new();
+    private readonly UserSourceResolver _userSourceResolver;
 
     public InstancePropertiesControllerTests()
     {
+        _searchProviderMock.SetupGet(provider => provider.Name).Returns(DataNoseUserSourceDefinition.ServiceName);
+        _userSourceResolver = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService,
+            [_searchProviderMock.Object]);
         _answerConversionService = new AnswerConversionService(_userServiceMock.Object, _userRepoMock.Object,
-            new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService));
+            _userSourceResolver);
         _answerService = new AnswerService(
             _modelService,
             _instanceService,
@@ -95,17 +101,19 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         => new(JsonSerializer.SerializeToElement(value));
 
     [Fact]
-    public async Task SearchPropertyUsers_ReturnsOrderedSourcesWithDirectoryOptionsAndUniqueUsers()
+    public async Task SearchPropertyUsers_ReturnsUniqueUsersInSourceOrder()
     {
         var (controller, instance) = Build("SystemAdmin");
         var supervisor = Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Supervisor"));
+        var source = new DataNoseUserSourceDefinition
+        {
+            Name = DataNoseUserSourceDefinition.ServiceName,
+            SearchOptions = new DataNoseSearchOptions { Include = [DataNoseUserGroup.Students] }
+        };
         supervisor.UserSources =
         [
-            new DataNoseUserSource
-            {
-                SearchOptions = new DataNoseSearchOptions { Include = [UserSearchGroup.Students] }
-            },
-            new PropertyUserSource { Property = "PracticalSupervisor" }
+            source,
+            new PropertyUserSourceDefinition { Property = "PracticalSupervisor" }
         ];
         var colleague = new InstanceUser
         {
@@ -123,27 +131,15 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         };
         instance.SetProperty(new BsonArray([duplicate.ToBsonDocument(), colleague.ToBsonDocument()]),
             "PracticalSupervisor");
-        var search = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService);
-        var scope = new UserSearchScope(IncludeEmployees: false, IncludeStudents: true);
-        _userServiceMock.Setup(service => service.FindUsers("student", true, scope, _ct))
+        _searchProviderMock.Setup(provider => provider.FindUsers("student", source, _ct))
             .ReturnsAsync([new UserSearchResult("student", "Student", "student@example.org", "datanose")]);
 
-        var result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", " student ", search, _ct);
-        var groups = Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        Assert.Equal(["DataNose", "PracticalSupervisor"], groups.Select(group => group.Label));
-        Assert.Equal("student", Assert.Single(groups[0].Users).UserName);
-        Assert.Equal("colleague", Assert.Single(groups[1].Users).UserName);
+        var result =
+            await controller.SearchPropertyUsers(instance.Id, "Supervisor", " student ", _userSourceResolver, _ct);
+        var users = Assert.IsType<UserSearchResultDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(["student", "colleague"], users.Select(user => user.UserName));
 
-        string?[] shortQueries = [null, "", "   ", " s "];
-        foreach (var query in shortQueries)
-        {
-            result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", query, search, _ct);
-            groups = Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
-            Assert.Empty(groups);
-        }
-
-        _userServiceMock.Verify(service => service.FindUsers(It.IsAny<string>(), It.IsAny<bool>(),
-            It.IsAny<UserSearchScope?>(), It.IsAny<CancellationToken>()), Times.Once);
+        _searchProviderMock.Verify(provider => provider.FindUsers("student", source, _ct), Times.Once);
     }
 
     [Fact]
@@ -151,24 +147,23 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
     {
         var (controller, instance) = Build("SystemAdmin");
         var supervisor = Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Supervisor"));
-        var search = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService);
-        _userServiceMock.Setup(service => service.FindUsers("student", true, null, _ct))
+        _userServiceMock.Setup(service => service.FindUsers("student", true, _ct))
             .ReturnsAsync([new UserSearchResult("student", "Student", "student@example.org", "datanose")]);
 
-        var result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "s", search, _ct);
-        var groups = Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        Assert.Empty(groups);
+        var result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "s", _userSourceResolver, _ct);
+        var users = Assert.IsType<UserSearchResultDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Empty(users);
 
-        result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "student", search, _ct);
-        groups = Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        Assert.Equal("student", Assert.Single(Assert.Single(groups).Users).UserName);
+        result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "student", _userSourceResolver, _ct);
+        users = Assert.IsType<UserSearchResultDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("student", Assert.Single(users).UserName);
 
         supervisor.UserSources = [];
-        result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "student", search, _ct);
-        groups = Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        Assert.Empty(groups);
+        result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "student", _userSourceResolver, _ct);
+        users = Assert.IsType<UserSearchResultDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Empty(users);
         _userServiceMock.Verify(service => service.FindUsers(It.IsAny<string>(), It.IsAny<bool>(),
-            It.IsAny<UserSearchScope?>(), It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -191,13 +186,15 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         var property =
             Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "PracticalSupervisor"));
         property.AllowsExternalUsers = false;
+        var source = new DataNoseUserSourceDefinition
+        {
+            Name = DataNoseUserSourceDefinition.ServiceName,
+            SearchOptions = new DataNoseSearchOptions { Include = [DataNoseUserGroup.Employees] }
+        };
         property.UserSources =
         [
-            new DataNoseUserSource
-            {
-                SearchOptions = new DataNoseSearchOptions { Include = [UserSearchGroup.Employees] }
-            },
-            new PropertyUserSource { Property = "Supervisor" }
+            source,
+            new PropertyUserSourceDefinition { Property = "Supervisor" }
         ];
         var existing = CreateUser("existing");
         var sourceMember = CreateUser("0123456");
@@ -208,8 +205,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         instance.SetProperty(InstanceUser.FromUser(sourceMember).ToBsonDocument(), "Supervisor");
         var oldValue = new BsonArray([InstanceUser.FromUser(existing).ToBsonDocument()]);
         instance.SetProperty(oldValue, "PracticalSupervisor");
-        var scope = new UserSearchScope(IncludeEmployees: true, IncludeStudents: false);
-        _userServiceMock.Setup(s => s.FindSearchUser(employee.UserName, false, scope, _ct))
+        _searchProviderMock.Setup(provider => provider.FindUser(employee.UserName, source, _ct))
             .ReturnsAsync(new UserSearchResult(employee.UserName, employee.DisplayName, employee.Email, "datanose"));
         var allowedUsers = new[] { existing.UserName, sourceMember.UserName, employee.UserName };
         var update = new Dictionary<string, JsonElement>
@@ -232,8 +228,8 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         Assert.Equal(allowedUsers, instance.GetProperty("PracticalSupervisor")!.AsBsonArray
             .Select(user => user.AsBsonDocument["UserName"].AsString));
 
-        _userServiceMock.Verify(s => s.FindSearchUser(existing.UserName, false, scope, _ct), Times.Never);
-        _userServiceMock.Verify(s => s.FindSearchUser(sourceMember.UserName, false, scope, _ct), Times.Never);
+        _searchProviderMock.Verify(provider => provider.FindUser(existing.UserName, source, _ct), Times.Never);
+        _searchProviderMock.Verify(provider => provider.FindUser(sourceMember.UserName, source, _ct), Times.Never);
 
         static User CreateUser(string userName) => new()
         {

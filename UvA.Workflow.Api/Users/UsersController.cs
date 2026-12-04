@@ -4,7 +4,6 @@ using UvA.Workflow.Api.Authentication;
 using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Users;
-using UvA.Workflow.Users.DataNose;
 
 namespace UvA.Workflow.Api.Users;
 
@@ -18,7 +17,8 @@ public class UsersController(
     HttpContextCurrentUserAccessor realUserAccessor,
     UserImpersonationTokenService userImpersonationTokenService,
     ExternalUserEmailUpdateService externalUserEmailUpdateService,
-    ILogger<UsersController> logger) : ApiControllerBase
+    ILogger<UsersController> logger,
+    UserImpersonationPolicy? impersonationPolicy = null) : ApiControllerBase
 {
     private const string ValidEmailStatus = "Valid";
     private const string ManualUserInternalEmailCode = "ManualUserInternalEmail";
@@ -44,11 +44,8 @@ public class UsersController(
         if (user == null)
             return UserNotFound;
 
-        // Developer tooling is restricted to DataNose super admins (the SystemAdmin role). The role
-        // name arrives from DataNose via GetRolesForUser; see DataNoseDirectoryKeys.
         var roles = await userService.GetRolesOfCurrentUser(ct);
-        var isSuperAdmin = roles.Contains(DataNoseDirectoryKeys.SuperAdminRoleName, StringComparer.OrdinalIgnoreCase);
-        return Ok(UserDto.Create(user, isSuperAdmin));
+        return Ok(UserDto.Create(user, impersonationPolicy?.IsSuperAdmin(roles) == true));
     }
 
     [HttpPost]
@@ -154,15 +151,26 @@ public class UsersController(
 
     [HttpGet("Find")]
     public async Task<ActionResult<IEnumerable<UserSearchResultDto>>> Find(string query,
-        [FromQuery] bool includeExternalUsers = true,
-        [FromQuery] bool? includeEmployees = null, [FromQuery] bool? includeStudents = null,
-        CancellationToken ct = default)
+        [FromQuery] bool includeExternalUsers = true, CancellationToken ct = default)
     {
-        var scope = includeEmployees.HasValue || includeStudents.HasValue
-            ? new UserSearchScope(includeEmployees ?? true, includeStudents ?? false)
-            : null;
-        var searchResults = await userService.FindUsers(query, includeExternalUsers, scope, ct);
+        var searchResults = await userService.FindUsers(query, includeExternalUsers, ct);
         return Ok(searchResults.Select(UserSearchResultDto.Create));
+    }
+
+    [HttpGet("FindImpersonationTargets")]
+    public async Task<ActionResult<IEnumerable<UserSearchResultDto>>> FindImpersonationTargets(string query,
+        CancellationToken ct)
+    {
+        var realName = realUserAccessor.GetCurrentUserName();
+        if (string.IsNullOrWhiteSpace(realName))
+            return UserNotFound;
+        if (impersonationPolicy == null || !await CanImpersonate(realName, ct))
+            return Forbidden();
+
+        var users = await impersonationPolicy.Provider.FindUsers(query, impersonationPolicy.SearchSource, ct);
+        return Ok(users.Where(user => !user.IsExternal)
+            .DistinctBy(user => user.UserName, StringComparer.OrdinalIgnoreCase)
+            .Select(UserSearchResultDto.Create));
     }
 
     /// <summary>
@@ -179,9 +187,7 @@ public class UsersController(
         if (string.IsNullOrWhiteSpace(realName))
             return UserNotFound;
 
-        var realUser = await userService.GetUser(realName, ct);
-        var roles = realUser is null ? [] : await userService.GetRoles(realUser, ct);
-        if (!roles.Contains(DataNoseDirectoryKeys.SuperAdminRoleName, StringComparer.OrdinalIgnoreCase))
+        if (!await CanImpersonate(realName, ct))
             return Forbidden();
 
         var target = await userService.GetUser(dto.UserName, ct);
@@ -192,6 +198,15 @@ public class UsersController(
         logger.LogInformation("{Admin} started impersonating {Target}", realName, target.UserName);
 
         return Ok(new UserImpersonationStartedDto(token.Value, token.ExpiresAtUtc));
+    }
+
+    private async Task<bool> CanImpersonate(string realName, CancellationToken ct)
+    {
+        if (impersonationPolicy == null)
+            return false;
+
+        var realUser = await userService.GetUser(realName, ct);
+        return realUser != null && impersonationPolicy.IsSuperAdmin(await userService.GetRoles(realUser, ct));
     }
 
     private async Task<ObjectResult?> ValidateEmail(string email, CancellationToken ct)

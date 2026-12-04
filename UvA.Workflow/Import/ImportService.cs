@@ -12,7 +12,7 @@ public class ImportService(
     IAnswerService answerService,
     ModelService modelService,
     IUserRepository userRepository,
-    IUserService userService,
+    UserSourceResolver userSourceResolver,
     RightsService rightsService) : IImportService
 {
     public bool IsImportableType(DataType dt) => dt is
@@ -126,7 +126,8 @@ public class ImportService(
                     prop is UserPropertyDefinition { UserSources: not null }) continue;
 
 
-                var converted = await ConvertRawValueToBson(prop, rawValue, ct);
+                var element = await ResolveRawValue(prop, rawValue, ct);
+                var converted = await answerConversionService.ConvertToValue(element, prop, ct);
                 if (converted == BsonNull.Value)
                     errors.Add(ImportError.From(
                         prop.DataType == DataType.User ? ImportErrorType.UserNotFound : ImportErrorType.InvalidDataType,
@@ -244,28 +245,18 @@ public class ImportService(
                     throw new ForbiddenWorkflowActionException(instance.Id, RoleAction.Edit, propertyName);
             }
 
-            var preparedValues = new List<(string[] Parts, PropertyDefinition Property, JsonElement? Element,
-                IReadOnlyDictionary<string, UserSearchResult> VerifiedUsers)>();
-            foreach (var propertyName in propertiesToWrite)
+            var prepared = await propertiesToWrite.SelectAsync(async (propertyName, token) =>
             {
                 var parts = propertyName.Split('.');
-                var prop = modelService.GetProperty(stub, parts);
-                if (prop == null)
-                    throw new InvalidOperationException(
-                        $"Property '{propertyName}' does not exist on workflow definition '{workflowDefinition}'.");
-
+                var property = modelService.GetProperty(stub, parts) ?? throw new InvalidOperationException(
+                    $"Property '{propertyName}' does not exist on workflow definition '{workflowDefinition}'.");
                 var (element, verifiedUsers) =
-                    await PrepareImportValue(instance, parts, prop, row.Values[propertyName], ct);
-                preparedValues.Add((parts, prop, element, verifiedUsers));
-            }
-
-            var changes = new List<(string[] Parts, PropertyDefinition Property, BsonValue Value)>();
-            foreach (var prepared in preparedValues)
-            {
-                var value = await answerConversionService.ConvertToValue(prepared.Element, prepared.Property,
-                    prepared.VerifiedUsers, ct);
-                changes.Add((prepared.Parts, prepared.Property, value));
-            }
+                    await PrepareImportValue(instance, parts, property, row.Values[propertyName], token);
+                return (Parts: parts, Property: property, Element: element, VerifiedUsers: verifiedUsers);
+            }, ct);
+            var changes = await prepared.SelectAsync(async (change, token) => (change.Parts, change.Property,
+                Value: await answerConversionService.ConvertToValue(change.Element, change.Property,
+                    change.VerifiedUsers, token)), ct);
 
             foreach (var change in changes)
                 await answerService.SavePropertyValue(instance, change.Parts, change.Property, change.Value,
@@ -309,12 +300,6 @@ public class ImportService(
         return (element, verifiedUsers);
     }
 
-    private async Task<BsonValue> ConvertRawValueToBson(PropertyDefinition prop, string rawValue, CancellationToken ct)
-    {
-        var element = await ResolveRawValue(prop, rawValue, ct);
-        return await answerConversionService.ConvertToValue(element, prop, ct);
-    }
-
     private async Task<JsonElement?> ResolveRawValue(PropertyDefinition prop, string rawValue, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rawValue)) return null;
@@ -349,12 +334,12 @@ public class ImportService(
             return JsonSerializer.SerializeToElement(userInput, AnswerConversionService.Options);
         }
 
-        var directoryScopes = property?.UserSources?.OfType<DataNoseUserSource>()
-            .Select(source => source.SearchOptions?.ToScope()).Distinct() ?? [null];
-        foreach (var scope in directoryScopes)
+        IEnumerable<ServiceUserSourceDefinition?>? sources =
+            property?.UserSources?.OfType<ServiceUserSourceDefinition>();
+        foreach (var source in sources ?? [null])
         {
-            var candidates = await userService.FindUsers(trimmedEmail,
-                includeExternalUsers: property is { UserSources: not null, AllowsExternalUsers: true }, scope, ct);
+            var candidates = await userSourceResolver.Search(source, trimmedEmail,
+                property is { UserSources: not null, AllowsExternalUsers: true }, ct);
             var match = candidates.FirstOrDefault(u =>
                 string.Equals(u.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase));
             if (match != null)

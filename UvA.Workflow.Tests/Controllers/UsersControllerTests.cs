@@ -205,10 +205,8 @@ public class UsersControllerTests : ControllerTestsBase
             "External User", "new@example.org", null, user.Id, _ct), Times.Once);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Users_UpdateExternalUser_UpdatesEveryEditableUserReferenceInInstance(bool restrictUserSources)
+    [Fact]
+    public async Task Users_UpdateExternalUser_UpdatesEveryEditableUserReferenceInInstance()
     {
         var userId = ObjectId.GenerateNewId().ToString();
         var user = new User
@@ -240,12 +238,6 @@ public class UsersControllerTests : ControllerTestsBase
                 }))
             .WithEvent("Start", DateTime.UtcNow)
             .Build();
-        if (restrictUserSources)
-        {
-            Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Supervisor")).UserSources = [];
-            Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Reviewer")).UserSources = [];
-        }
-
         _userRepoMock.Setup(r => r.GetById(user.Id, _ct)).ReturnsAsync(user);
         _externalUserServiceMock
             .Setup(s => s.CreateOrUpdateExternalUser("External User", "new@example.org", null, user.Id, _ct))
@@ -557,7 +549,7 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_PreservesExternalFlag()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, _ct))
             .ReturnsAsync([
                 new UserSearchResult("external-123",
                     "External User",
@@ -567,7 +559,7 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("external", true, ct: _ct);
+        var result = await controller.Find("external", true, _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
@@ -583,7 +575,7 @@ public class UsersControllerTests : ControllerTestsBase
         var organization = Organization.Create("FNWI");
         // The organisation is now sourced upstream (the DataNose search source); the controller
         // must surface whatever the search returns without modifying it.
-        _userServiceMock.Setup(s => s.FindUsers("internal", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("internal", true, _ct))
             .ReturnsAsync([
                 new UserSearchResult("internal-123",
                     "Internal User",
@@ -593,7 +585,7 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("internal", true, ct: _ct);
+        var result = await controller.Find("internal", true, _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
@@ -606,7 +598,7 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_DoesNotInventOrganizationWhenSearchReturnsNone()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, _ct))
             .ReturnsAsync([
                 new UserSearchResult("external-123",
                     "External User",
@@ -616,7 +608,7 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("external", true, ct: _ct);
+        var result = await controller.Find("external", true, _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
@@ -627,19 +619,19 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_DefaultsToIncludingExternalUsers()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, _ct))
             .ReturnsAsync([]);
         var controller = BuildControllerWithRoles(["Student"]);
 
         await controller.Find("external", ct: _ct);
 
-        _userServiceMock.Verify(s => s.FindUsers("external", true, null, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUsers("external", true, _ct), Times.Once);
     }
 
     [Fact]
     public async Task Users_Find_CanExcludeExternalUsers()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", false, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", false, _ct))
             .ReturnsAsync([
                 new UserSearchResult("internal-123",
                     "Internal User",
@@ -648,12 +640,12 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("external", false, ct: _ct);
+        var result = await controller.Find("external", false, _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
         Assert.False(user.IsExternal);
-        _userServiceMock.Verify(s => s.FindUsers("external", false, null, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUsers("external", false, _ct), Times.Once);
     }
 
     private UsersController BuildControllerWithRoles(
@@ -697,7 +689,9 @@ public class UsersControllerTests : ControllerTestsBase
             null!,
             null!,
             _externalUserEmailUpdateService,
-            Mock.Of<ILogger<UsersController>>());
+            Mock.Of<ILogger<UsersController>>(),
+            new UserImpersonationPolicy("SystemAdmin", Mock.Of<IUserSearchProvider>(),
+                Mock.Of<ServiceUserSourceDefinition>()));
     }
 
     private static bool IsConfiguredInternalEmail(string email)

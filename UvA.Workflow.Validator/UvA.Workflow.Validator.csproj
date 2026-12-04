@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\UvA.Workflow\UvA.Workflow.csproj" />
+    <ProjectReference Include="..\UvA.Workflow.SchemaGenerator\UvA.Workflow.SchemaGenerator.csproj" />
+    <ProjectReference Include="..\UvA.Workflow.Users.DataNose\UvA.Workflow.Users.DataNose.csproj" />
   </ItemGroup>
 
 </Project>

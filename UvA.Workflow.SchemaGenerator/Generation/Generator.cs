@@ -14,6 +14,8 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
     private readonly NullabilityInfoContext _nullabilityInfoContext = new();
     private Type _rootType = null!;
 
+    public IEnumerable<UserSourceYamlType> UserSourceYamlTypes { get; init; } = [];
+
     public JsonSchema Generate(Type type)
     {
         _schemas.Clear();
@@ -48,20 +50,17 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
         {
             schema = new JsonSchema { Type = JsonObjectType.Object };
             _schemas.Add(type, schema);
-            foreach (var (name, serviceType) in ServiceUserSource.KnownServices)
+            foreach (var yamlType in UserSourceYamlTypes)
             {
-                var source = Get(serviceType);
-                source.Properties["type"].Enumeration.Add(ServiceUserSource.TypeName);
-                source.Properties["name"].Enumeration.Add(name);
+                var source = Get(yamlType.DefinitionType);
+                source.Properties["type"].Enumeration.Add(ServiceUserSourceDefinition.TypeName);
+                source.Properties["name"].Enumeration.Add(yamlType.ServiceName);
                 schema.OneOf.Add(new JsonSchema { Reference = source });
             }
 
-            foreach (var (name, sourceType) in UserSourceDefinition.KnownTypes)
-            {
-                var source = Get(sourceType);
-                source.Properties["type"].Enumeration.Add(name);
-                schema.OneOf.Add(new JsonSchema { Reference = source });
-            }
+            var propertySource = Get(typeof(PropertyUserSourceDefinition));
+            propertySource.Properties["type"].Enumeration.Add(PropertyUserSourceDefinition.TypeName);
+            schema.OneOf.Add(new JsonSchema { Reference = propertySource });
         }
         else if (type.IsEnum)
         {

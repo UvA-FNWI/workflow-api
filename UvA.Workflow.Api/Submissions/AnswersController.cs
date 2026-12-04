@@ -122,7 +122,7 @@ public class AnswersController(
     }
 
     [HttpGet("{instanceId}/{submissionId}/{questionName}/UserSearch")]
-    public async Task<ActionResult<UserSearchGroupDto[]>> SearchQuestionUsers(string instanceId,
+    public async Task<ActionResult<UserSearchResultDto[]>> SearchQuestionUsers(string instanceId,
         string submissionId, string questionName, [FromQuery] string? query,
         [FromServices] UserSourceResolver search, CancellationToken ct)
     {
@@ -142,8 +142,8 @@ public class AnswersController(
         if (!statuses[property.Name].IsVisible)
             return Forbidden();
 
-        var groups = await search.Search(context.Instance, property, query, ct, context.Form.PropertyName);
-        return Ok(groups.Select(UserSearchGroupDto.Create).ToArray());
+        var users = await search.Search(context.Instance, property, query, ct, context.Form.PropertyName);
+        return Ok(users.Select(UserSearchResultDto.Create).ToArray());
     }
 
     [HttpGet("{instanceId}/{submissionId}/{questionName}/CurrentChoices")]

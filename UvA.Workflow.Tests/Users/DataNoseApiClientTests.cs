@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
 using Moq;
-using UvA.Workflow.Users;
 using UvA.Workflow.Users.DataNose;
 
 namespace UvA.Workflow.Tests.Users;
@@ -70,7 +69,12 @@ public class DataNoseApiClientTests
             Assert.Equal(includeEmployees ? "true" : "false", parameters["IncludeAMC"].ToString());
         }));
 
-        var users = await client.SearchPeople("example", scope: new UserSearchScope(includeEmployees, includeStudents));
+        var groups = new List<DataNoseUserGroup>();
+        if (includeEmployees)
+            groups.Add(DataNoseUserGroup.Employees);
+        if (includeStudents)
+            groups.Add(DataNoseUserGroup.Students);
+        var users = await client.SearchPeople("example", new DataNoseSearchOptions { Include = groups.ToArray() });
 
         Assert.Equal(expected, users.Select(user => user.UserName));
     }

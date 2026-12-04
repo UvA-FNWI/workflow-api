@@ -175,7 +175,7 @@ public abstract class ControllerTestsBase
             _answerService,
             _modelService,
             _userRepoMock.Object,
-            _userServiceMock.Object,
+            new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService, []),
             _rightsService);
     }
 

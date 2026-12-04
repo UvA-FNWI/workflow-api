@@ -39,11 +39,14 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         return dto.Roles.Select(r => r.Name).Distinct();
     }
 
-    public async Task<IEnumerable<UserSearchResult>> SearchPeople(string query, UserSearchScope? scope = null,
+    public Task<IEnumerable<UserSearchResult>> SearchPeople(string query, CancellationToken ct = default) =>
+        SearchPeople(query, null, ct);
+
+    public async Task<IEnumerable<UserSearchResult>> SearchPeople(string query, DataNoseSearchOptions? options,
         CancellationToken ct = default)
     {
-        var includeEmployees = scope?.IncludeEmployees ?? true;
-        var includeStudents = scope?.IncludeStudents ?? false;
+        var includeEmployees = options?.Includes(DataNoseUserGroup.Employees) ?? true;
+        var includeStudents = options?.Includes(DataNoseUserGroup.Students) ?? false;
         if (!includeEmployees && !includeStudents)
             return [];
 
@@ -72,8 +75,8 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         var results = new List<UserSearchResult>();
         foreach (var person in peopleEntries.Where(p => !string.IsNullOrWhiteSpace(p.Email)))
         {
-            var employeeId = scope == null ? person.EmployeeUvAnetId ?? person.StudentId : person.EmployeeUvAnetId;
-            var matchesEmployeeSearch = scope == null || person.IsActiveEmployee ||
+            var employeeId = options == null ? person.EmployeeUvAnetId ?? person.StudentId : person.EmployeeUvAnetId;
+            var matchesEmployeeSearch = options == null || person.IsActiveEmployee ||
                                         string.Equals(person.Department, "AMC", StringComparison.OrdinalIgnoreCase);
             if (includeEmployees && matchesEmployeeSearch && !string.IsNullOrWhiteSpace(employeeId))
                 results.Add(CreateSearchResult(person, employeeId));

@@ -2,40 +2,54 @@ using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.Users;
 
-public record UserSourceSearchGroup(string Label, UserSearchResult[] Users);
-
-public class UserSourceResolver(IUserService userService, InstanceService instanceService, ModelService modelService)
+public class UserSourceResolver(
+    IUserService userService,
+    InstanceService instanceService,
+    ModelService modelService,
+    IEnumerable<IUserSearchSource> searchSources)
 {
-    public async Task<UserSourceSearchGroup[]> Search(WorkflowInstance instance, UserPropertyDefinition property,
+    public async Task<IEnumerable<UserSearchResult>> Search(ServiceUserSourceDefinition? source, string query,
+        bool allowsExternalUsers, CancellationToken ct)
+    {
+        if (source == null)
+            return await userService.FindUsers(query, allowsExternalUsers, ct);
+
+        var matches = await Task.WhenAll(GetSearchSources(source).Select(search =>
+            search is IUserSearchProvider provider
+                ? provider.FindUsers(query, source, ct)
+                : search.FindUsers(query, ct)));
+        return UserService.MergeSearchResults(matches, allowsExternalUsers);
+    }
+
+    public async Task<UserSearchResult[]> Search(WorkflowInstance instance, UserPropertyDefinition property,
         string? query, CancellationToken ct, string? containingProperty = null)
     {
         var term = query?.Trim() ?? "";
         if (term.Length < 2)
             return [];
 
-        var sources = property.UserSources ?? [new DataNoseUserSource()];
         var allowsExternalUsers = property.AllowsExternalUsers == true;
+        if (property.UserSources is not { } sources)
+            return (await userService.FindUsers(term, allowsExternalUsers, ct: ct)).ToArray();
+
         var propertyUsers = await LoadPropertyUsers(instance, sources, containingProperty, ct);
         var seenUserNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var groups = new List<UserSourceSearchGroup>(sources.Length);
+        var users = new List<UserSearchResult>();
 
         foreach (var source in sources)
         {
-            var (label, candidates) = source switch
+            var candidates = source switch
             {
-                DataNoseUserSource dataNose => ("DataNose", await userService.FindUsers(term, allowsExternalUsers,
-                    dataNose.SearchOptions?.ToScope(), ct)),
-                PropertyUserSource propertySource =>
-                    (propertySource.Property, propertyUsers[propertySource.Property]
-                        .Where(user => Matches(user, term)).Select(CreateResult)),
+                ServiceUserSourceDefinition service => await Search(service, term, allowsExternalUsers, ct),
+                PropertyUserSourceDefinition propertySource =>
+                    propertyUsers[propertySource.Property].Where(user => Matches(user, term)).Select(CreateResult),
                 _ => throw new InvalidOperationException($"Unknown user source '{source.Type}'.")
             };
-            var users = candidates.Where(user => (allowsExternalUsers || !user.IsExternal) &&
-                                                 seenUserNames.Add(user.UserName)).ToArray();
-            groups.Add(new UserSourceSearchGroup(label, users));
+            users.AddRange(candidates.Where(user => (allowsExternalUsers || !user.IsExternal) &&
+                                                    seenUserNames.Add(user.UserName)));
         }
 
-        return groups.ToArray();
+        return users.ToArray();
     }
 
     public async Task<UserSearchResult?> FindEligible(WorkflowInstance instance, UserPropertyDefinition property,
@@ -52,10 +66,13 @@ public class UserSourceResolver(IUserService userService, InstanceService instan
         if (propertyUser != null)
             return CreateResult(propertyUser);
 
-        foreach (var source in sources.OfType<DataNoseUserSource>())
+        foreach (var source in sources.OfType<ServiceUserSourceDefinition>())
+        foreach (var search in GetSearchSources(source))
         {
-            var user = await userService.FindSearchUser(username, allowsExternalUsers, source.SearchOptions?.ToScope(),
-                ct);
+            var user = search is IUserSearchProvider provider
+                ? await provider.FindUser(username, source, ct)
+                : (await search.FindUsers(username, ct)).FirstOrDefault(candidate =>
+                    string.Equals(candidate.UserName, username, StringComparison.OrdinalIgnoreCase));
             if (user != null && (allowsExternalUsers || !user.IsExternal) &&
                 string.Equals(user.UserName, username, StringComparison.OrdinalIgnoreCase))
                 return user;
@@ -64,10 +81,13 @@ public class UserSourceResolver(IUserService userService, InstanceService instan
         return null;
     }
 
+    private IEnumerable<IUserSearchSource> GetSearchSources(ServiceUserSourceDefinition source) =>
+        searchSources.Where(search => search is not IUserSearchProvider provider || provider.Name == source.Name);
+
     private async Task<Dictionary<string, IEnumerable<InstanceUser>>> LoadPropertyUsers(WorkflowInstance instance,
         UserSourceDefinition[] sources, string? containingProperty, CancellationToken ct)
     {
-        var lookupsByPath = sources.OfType<PropertyUserSource>()
+        var lookupsByPath = sources.OfType<PropertyUserSourceDefinition>()
             .Select(source => source.Property)
             .Distinct()
             .ToDictionary(path => path, path => GetPropertyLookup(instance, path, containingProperty));

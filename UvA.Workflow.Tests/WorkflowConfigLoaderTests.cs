@@ -46,7 +46,7 @@ public class WorkflowConfigLoaderTests
         return new WorkflowConfigLoader(factory.Object, resolver, migrationRunner,
             Options.Create(new ConfiguredMigrationOptions { Enabled = migrationsEnabled }), Options.Create(opts),
             changeFeed ?? new ConfigChangeFeed(),
-            NullLogger<WorkflowConfigLoader>.Instance);
+            NullLogger<WorkflowConfigLoader>.Instance, []);
     }
 
     private static WorkflowSourceOptions RepoOptions()
@@ -716,7 +716,7 @@ public class WorkflowConfigLoaderTests
         return new VersionsController(resolver,
             CreateLoader(resolver, new WorkflowSourceOptions { LocalPath = FixturesRoot }),
             rightsService, Options.Create(options ?? new WorkflowSourceOptions { LocalPath = FixturesRoot }),
-            new ConfigChangeFeed(), NullLogger<VersionsController>.Instance);
+            new ConfigChangeFeed(), NullLogger<VersionsController>.Instance, []);
     }
 
     private static Dictionary<string, string> UploadFiles()

@@ -49,11 +49,15 @@ public partial class ModelParser
     private List<EmailTemplate> EmailTemplates { get; }
     private List<EmailContentBlock> NamedEmailBlocks { get; }
 
-    public ModelParser(IContentProvider contentProvider)
+    public ModelParser(IContentProvider contentProvider) : this(contentProvider, serviceUserSourceTypes: [])
+    {
+    }
+
+    private ModelParser(IContentProvider contentProvider, Dictionary<string, Type> serviceUserSourceTypes)
     {
         _contentProvider = contentProvider;
         var folders = GetWorkflowDefinitionFolders().ToArray();
-        _deserializer = CreateDeserializer(folders);
+        _deserializer = CreateDeserializer(folders, serviceUserSourceTypes);
         GlobalRoles = Read<Role>();
         Services = Read<Service>();
         ValidateServices(Services);
@@ -231,9 +235,7 @@ public partial class ModelParser
         }
 
         GlobalRoles.ForEach(r => PreProcess(r));
-
         ValueSets.ForEach(PreProcess);
-
         WorkflowDefinitions.Values.ForEach(PreProcess);
         // All definitions must be prepared before checking inputs of referenced computed properties.
         WorkflowDefinitions.Values.ForEach(ValidateStopWhen);

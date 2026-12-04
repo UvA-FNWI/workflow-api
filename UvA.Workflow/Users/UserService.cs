@@ -236,15 +236,19 @@ public class UserService(
     }
 
     public async Task<IEnumerable<UserSearchResult>> FindUsers(string query, bool includeExternalUsers,
-        UserSearchScope? scope = null, CancellationToken ct = default)
+        CancellationToken ct)
     {
         var resultsBySource = await Task.WhenAll(_userSearchSources.Select(searchSource =>
-            searchSource.FindUsers(query, scope, ct)));
+            searchSource.FindUsers(query, ct)));
+        return MergeSearchResults(resultsBySource, includeExternalUsers);
+    }
 
+    internal static IEnumerable<UserSearchResult> MergeSearchResults(
+        IEnumerable<UserSearchResult>[] resultsBySource, bool includeExternalUsers)
+    {
         var results = new List<UserSearchResult>();
         var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenUserNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var includeBothGroups = scope is { IncludeEmployees: true, IncludeStudents: true };
 
         foreach (var users in resultsBySource)
         {
@@ -253,8 +257,7 @@ public class UserService(
                 if (!includeExternalUsers && user.IsExternal)
                     continue;
 
-                if (!string.IsNullOrWhiteSpace(user.Email) && !seenEmails.Add(user.Email) &&
-                    (!includeBothGroups || user.IsExternal))
+                if (!string.IsNullOrWhiteSpace(user.Email) && !seenEmails.Add(user.Email))
                     continue;
 
                 if (!seenUserNames.Add(user.UserName))
@@ -265,19 +268,6 @@ public class UserService(
         }
 
         return results;
-    }
-
-    public async Task<UserSearchResult?> FindSearchUser(string userName, bool includeExternalUsers,
-        UserSearchScope? scope = null, CancellationToken ct = default)
-    {
-        foreach (var source in _userSearchSources)
-        {
-            var user = await source.FindUser(userName, scope, ct);
-            if (user != null && (includeExternalUsers || !user.IsExternal))
-                return user;
-        }
-
-        return null;
     }
 
     public async Task<Organization?> GetOrganizationForUser(string uid, CancellationToken ct = default)

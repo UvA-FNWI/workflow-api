@@ -19,6 +19,7 @@ using UvA.Workflow.Tests.Controllers.Helpers;
 using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Tools;
 using UvA.Workflow.Users;
+using UvA.Workflow.Users.DataNose;
 using UvA.Workflow.Versioning;
 using UvA.Workflow.WorkflowInstances;
 
@@ -32,6 +33,8 @@ public class AnswersControllerTests : ControllerTestsBase
     private readonly WorkflowInstanceDtoFactory _workflowInstanceDtoFactory;
     private readonly AnswerService _answerService;
     private readonly AnswerConversionService _answerConversionService;
+    private readonly Mock<IUserSearchProvider> _searchProviderMock = new();
+    private readonly UserSourceResolver _userSourceResolver;
 
     public AnswersControllerTests() : base()
     {
@@ -50,10 +53,11 @@ public class AnswersControllerTests : ControllerTestsBase
                 _loggerFactory.CreateLogger<WorkflowInstanceDtoFactory>(),
                 _undoService);
 
-        _answerConversionService = new AnswerConversionService(
-            _userServiceMock.Object,
-            _userRepoMock.Object,
-            new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService));
+        _searchProviderMock.SetupGet(provider => provider.Name).Returns(DataNoseUserSourceDefinition.ServiceName);
+        _userSourceResolver = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService,
+            [_searchProviderMock.Object]);
+        _answerConversionService = new AnswerConversionService(_userServiceMock.Object, _userRepoMock.Object,
+            _userSourceResolver);
         _answerService = new AnswerService(
             _modelService,
             _instanceService,
@@ -117,7 +121,7 @@ public class AnswersControllerTests : ControllerTestsBase
     {
         var (controller, instance) = BuildControllerWithRoles(["Student"], "Start");
         var reviewer = Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Reviewer"));
-        reviewer.UserSources = [new PropertyUserSource { Property = "Supervisor" }];
+        reviewer.UserSources = [new PropertyUserSourceDefinition { Property = "Supervisor" }];
         var supervisor = new InstanceUser
         {
             Id = ObjectId.GenerateNewId().ToString(),
@@ -127,18 +131,15 @@ public class AnswersControllerTests : ControllerTestsBase
             IsExternal = true
         };
         instance.SetProperty(supervisor.ToBsonDocument(), "Supervisor");
-        var search = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService);
-
-        var result = await controller.SearchQuestionUsers(instance.Id, "Start", "Reviewer", "su", search, _ct);
-        var group = Assert.Single(
-            Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value));
-        Assert.Equal("Supervisor", group.Label);
-        Assert.Empty(group.Users);
+        var result =
+            await controller.SearchQuestionUsers(instance.Id, "Start", "Reviewer", "su", _userSourceResolver, _ct);
+        var users = Assert.IsType<UserSearchResultDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Empty(users);
 
         reviewer.AllowsExternalUsers = true;
-        result = await controller.SearchQuestionUsers(instance.Id, "Start", "Reviewer", "su", search, _ct);
-        group = Assert.Single(Assert.IsType<UserSearchGroupDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value));
-        var selected = Assert.Single(group.Users);
+        result = await controller.SearchQuestionUsers(instance.Id, "Start", "Reviewer", "su", _userSourceResolver, _ct);
+        users = Assert.IsType<UserSearchResultDto[]>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        var selected = Assert.Single(users);
         Assert.Equal(supervisor.UserName, selected.UserName);
         Assert.True(selected.IsExternal);
     }
@@ -150,14 +151,12 @@ public class AnswersControllerTests : ControllerTestsBase
     {
         var (controller, instance) = BuildControllerWithRoles(["Student"], "Start");
         var reviewer = Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Reviewer"));
-        reviewer.UserSources =
-        [
-            new DataNoseUserSource
-            {
-                SearchOptions = new DataNoseSearchOptions { Include = [UserSearchGroup.Employees] }
-            }
-        ];
-        var scope = new UserSearchScope(IncludeEmployees: true, IncludeStudents: false);
+        var source = new DataNoseUserSourceDefinition
+        {
+            Name = DataNoseUserSourceDefinition.ServiceName,
+            SearchOptions = new DataNoseSearchOptions { Include = [DataNoseUserGroup.Employees] }
+        };
+        reviewer.UserSources = [source];
         var employee = new User
         {
             Id = ObjectId.GenerateNewId().ToString(),
@@ -165,7 +164,7 @@ public class AnswersControllerTests : ControllerTestsBase
             DisplayName = "Directory Name",
             Email = "directory@example.org"
         };
-        _userServiceMock.Setup(s => s.FindSearchUser(userName, false, scope, _ct))
+        _searchProviderMock.Setup(provider => provider.FindUser(userName, source, _ct))
             .ReturnsAsync(eligible
                 ? new UserSearchResult(employee.UserName, employee.DisplayName, employee.Email, "datanose")
                 : null);
@@ -199,7 +198,7 @@ public class AnswersControllerTests : ControllerTestsBase
                 It.IsAny<UpdateDefinition<WorkflowInstance>>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
-        _userServiceMock.Verify(s => s.FindSearchUser(userName, false, scope, _ct), Times.Once);
+        _searchProviderMock.Verify(provider => provider.FindUser(userName, source, _ct), Times.Once);
     }
 
     [Theory]

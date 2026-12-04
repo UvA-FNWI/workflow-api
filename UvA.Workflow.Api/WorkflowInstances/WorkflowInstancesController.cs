@@ -64,8 +64,7 @@ public class WorkflowInstancesController(
                 Events = []
             };
             var converted = await ConvertPropertyChanges(draft, changes, ct);
-            initial = changes.Select((change, index) => (Name: change.Parts[0], Value: converted[index]))
-                .ToDictionary(change => change.Name, change => change.Value);
+            initial = converted.ToDictionary(change => change.Parts[0], change => change.Value);
         }
 
         var instance = await workflowInstanceService.Create(
@@ -218,7 +217,7 @@ public class WorkflowInstancesController(
     }
 
     [HttpGet("{id}/Properties/{path}/UserSearch")]
-    public async Task<ActionResult<UserSearchGroupDto[]>> SearchPropertyUsers(string id, string path,
+    public async Task<ActionResult<UserSearchResultDto[]>> SearchPropertyUsers(string id, string path,
         [FromQuery] string? query, [FromServices] UserSourceResolver search, CancellationToken ct)
     {
         var instance = await repository.GetById(id, ct);
@@ -233,8 +232,8 @@ public class WorkflowInstancesController(
             return NotFound();
 
         modelService.EnsureWritable(instance, parts);
-        var groups = await search.Search(instance, property, query, ct, parts.Length > 1 ? parts[0] : null);
-        return Ok(groups.Select(UserSearchGroupDto.Create).ToArray());
+        var users = await search.Search(instance, property, query, ct, parts.Length > 1 ? parts[0] : null);
+        return Ok(users.Select(UserSearchResultDto.Create).ToArray());
     }
 
     /// <summary>
@@ -292,38 +291,30 @@ public class WorkflowInstancesController(
             changes.Add((parts, property, value));
         }
 
-        var converted = await ConvertPropertyChanges(instance, changes, ct);
-        for (var index = 0; index < changes.Count; index++)
+        foreach (var change in await ConvertPropertyChanges(instance, changes, ct))
         {
-            var change = changes[index];
-            await answerService.SavePropertyValue(instance, change.Parts, change.Property, converted[index],
+            await answerService.SavePropertyValue(instance, change.Parts, change.Property, change.Value,
                 shouldLog: true, ct);
         }
 
         return NoContent();
     }
 
-    private async Task<BsonValue[]> ConvertPropertyChanges(WorkflowInstance instance,
-        IReadOnlyList<(string[] Parts, PropertyDefinition Property, JsonElement Value)> changes, CancellationToken ct)
+    private async Task<IEnumerable<(string[] Parts, PropertyDefinition Property, BsonValue Value)>>
+        ConvertPropertyChanges(WorkflowInstance instance,
+            IEnumerable<(string[] Parts, PropertyDefinition Property, JsonElement Value)> changes, CancellationToken ct)
     {
-        var verifiedUsers = new IReadOnlyDictionary<string, UserSearchResult>[changes.Count];
-        for (var index = 0; index < changes.Count; index++)
+        var verified = await changes.SelectAsync(async (change, token) =>
         {
-            var change = changes[index];
             modelService.EnsureWritable(instance, change.Parts);
-            verifiedUsers[index] = await answerConversionService.ValidateUserSources(
-                change.Value, change.Property, instance, change.Parts, ct);
-        }
-
-        var converted = new BsonValue[changes.Count];
-        for (var index = 0; index < changes.Count; index++)
-        {
-            var change = changes[index];
-            converted[index] = await answerConversionService.ConvertToValue(
-                change.Value, change.Property, verifiedUsers[index], ct);
-        }
-
-        return converted;
+            var users = await answerConversionService.ValidateUserSources(
+                change.Value, change.Property, instance, change.Parts, token);
+            return (change.Parts, change.Property, change.Value, Users: users);
+        }, ct);
+        return await verified.SelectAsync(async (change, token) => (change.Parts, change.Property,
+                Value: await answerConversionService.ConvertToValue(change.Value, change.Property, change.Users,
+                    token)),
+            ct);
     }
 
     [HttpGet("{id}/Impersonation/Roles")]

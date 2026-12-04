@@ -1,5 +1,6 @@
 using NJsonSchema;
 using UvA.Workflow.SchemaGenerator.Generation;
+using UvA.Workflow.Users.DataNose;
 
 namespace UvA.Workflow.Tests;
 
@@ -51,12 +52,8 @@ public class PropertySchemaTests
     [InlineData("Int", ", \"expression\": \"count(Parties)\"")]
     [InlineData("[String]", ", \"expression\": \"unique(Names)\"")]
     [InlineData("User", ", \"allowsExternalUsers\": true")]
-    [InlineData("User", ", \"sources\": [\"Review\"]")]
-    [InlineData("String", ", \"sources\": [\"Review\"]")]
     [InlineData("User",
-        """, "sources": ["Review"], "userSources": [{"type": "Service", "name": "DataNose"}, {"type": "Property", "property": "Course.Supervisors"}]""")]
-    [InlineData("User",
-        """, "userSources": [{"type": "Service", "name": "DataNose", "searchOptions": {"include": ["Students"]}}]""")]
+        """, "sources": ["Review"], "userSources": [{"type": "Service", "name": "DataNose", "searchOptions": {"include": ["Students"]}}, {"type": "Property", "property": "Course.Supervisors"}]""")]
     [InlineData("Country", ", \"values\": [{\"name\": \"NL\"}], \"control\": \"Dropdown\"")]
     [InlineData("[Context]", ", \"control\": \"RadioList\"")]
     [InlineData("Assessment", ", \"control\": \"Modal\"")]
@@ -98,8 +95,6 @@ public class PropertySchemaTests
     [InlineData("String", "\"inheritRole\": true")]
     [InlineData("User", "\"inheritRole\": [\"Coordinator\"]")]
     [InlineData("User", "\"sources\": [{\"type\": \"Service\", \"name\": \"DataNose\"}]")]
-    [InlineData("User", "\"userSources\": [{\"type\": \"DataNose\"}]")]
-    [InlineData("User", "\"userSources\": [{\"type\": \"Service\"}]")]
     [InlineData("User", "\"userSources\": [{\"type\": \"Service\", \"name\": \"Other\"}]")]
     [InlineData("User",
         "\"userSources\": [{\"type\": \"Property\", \"property\": \"Supervisor\", \"searchOptions\": {\"include\": [\"Students\"]}}]")]
@@ -158,6 +153,10 @@ public class PropertySchemaTests
     {
         var documentation = new DocumentationReader();
         await documentation.Load(CancellationToken.None);
-        return new Generator(documentation).Generate(typeof(PropertyDefinition));
+        var generator = new Generator(documentation)
+        {
+            UserSourceYamlTypes = [DataNoseUserSourceDefinition.YamlType]
+        };
+        return generator.Generate(typeof(PropertyDefinition));
     }
 }

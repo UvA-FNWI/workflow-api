@@ -2,6 +2,9 @@ namespace UvA.Workflow.Users.DataNose;
 
 public static class ServiceRegistations
 {
+    public static IServiceCollection AddDataNoseUserSource(this IServiceCollection services)
+        => services.AddSingleton(DataNoseUserSourceDefinition.YamlType);
+
     /// <summary>
     /// Registers the DataNose API client and its configuration options into the service collection.
     /// </summary>
@@ -12,8 +15,19 @@ public static class ServiceRegistations
         IConfiguration configuration)
     {
         services.AddScoped<IDataNoseApiClient, DataNoseApiClient>();
-        services.AddScoped<IUserDirectory, DataNoseUserDirectory>();
-        services.AddScoped<IUserSearchSource, DataNoseUserSearchSource>();
+        services.AddScoped<DataNoseUserDirectory>();
+        services.AddScoped<IUserDirectory>(sp => sp.GetRequiredService<DataNoseUserDirectory>());
+        services.AddScoped<IUserSearchSource>(sp => sp.GetRequiredService<DataNoseUserDirectory>());
+        services.AddDataNoseUserSource();
+        services.AddScoped(sp => new UserImpersonationPolicy(DataNoseDirectoryKeys.SuperAdminRoleName,
+            sp.GetRequiredService<DataNoseUserDirectory>(),
+            new DataNoseUserSourceDefinition
+            {
+                Type = DataNoseUserSourceDefinition.TypeName,
+                Name = DataNoseUserSourceDefinition.ServiceName,
+                SearchOptions = new DataNoseSearchOptions
+                    { Include = [DataNoseUserGroup.Employees, DataNoseUserGroup.Students] }
+            }));
         services.AddSingleton<ILoginMethodClassifier, DataNoseLoginMethodClassifier>();
 
         var section = configuration.GetSection(DataNoseApiClientOptions.Section);
