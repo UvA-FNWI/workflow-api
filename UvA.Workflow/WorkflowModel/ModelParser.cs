@@ -330,6 +330,15 @@ public partial class ModelParser
 
         foreach (var ent in form.Pages)
         {
+            if (ent.FieldNames is { Length: > 0 })
+            {
+                var fromFields = ent.FieldNames.Select(name => new PageElement { Question = name }).ToArray();
+                ent.PageElements = ent.PageElements.Length == 0
+                    ? fromFields
+                    : [.. fromFields, .. ent.PageElements];
+                ent.FieldNames = [];
+            }
+
             foreach (var element in ent.PageElements)
             {
                 ValidatePageElement(element, form.Name);
@@ -871,7 +880,25 @@ public partial class ModelParser
             ValidateAllowedFileSize(file);
         }
 
+        if (propertyDefinition is StringPropertyDefinition text &&
+            text.Control == null &&
+            LayoutRequestsMultiline(propertyDefinition.Layout))
+            text.Control = StringControl.TextArea;
+
         return propertyDefinition;
+    }
+
+    private static bool LayoutRequestsMultiline(Dictionary<string, object>? layout)
+    {
+        if (layout == null || !layout.TryGetValue("multiline", out var flag))
+            return false;
+
+        return flag switch
+        {
+            bool enabled => enabled,
+            string text when bool.TryParse(text, out var enabled) => enabled,
+            _ => false
+        };
     }
 
     private static PropertyDefinition CoerceInlineChoice(PropertyDefinition propertyDefinition)

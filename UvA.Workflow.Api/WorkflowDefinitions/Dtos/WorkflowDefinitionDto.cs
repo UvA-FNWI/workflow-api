@@ -17,7 +17,8 @@ public record WorkflowDefinitionDto(
     bool IsPropertyOnly,
     bool MessagesEnabled,
     MessagesSettingsDto? Messages = null,
-    bool PdfExportEnabled = false
+    bool PdfExportEnabled = false,
+    DocumentVersionsSettingsDto? DocumentVersions = null
 )
 {
     public static WorkflowDefinitionDto Create(WorkflowDefinition workflowDefinition,
@@ -44,7 +45,10 @@ public record WorkflowDefinitionDto(
             workflowDefinition.Messages is { Enabled: true } settings
                 ? MessagesSettingsDto.From(settings)
                 : null,
-            workflowDefinition.IsPdfExportEnabled
+            workflowDefinition.IsPdfExportEnabled,
+            workflowDefinition.DocumentVersions is { } documentVersions
+                ? DocumentVersionsSettingsDto.From(documentVersions)
+                : null
         );
     }
 

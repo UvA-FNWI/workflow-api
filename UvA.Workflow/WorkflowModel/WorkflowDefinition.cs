@@ -188,6 +188,11 @@ public partial class WorkflowDefinition : INamed, IDeclaredKeys
 
     [YamlIgnore] public bool IsPdfExportEnabled => PdfExport?.Enabled == true;
 
+    [YamlMember(Alias = "documentVersions")]
+    public DocumentVersionsConfiguration? DocumentVersions { get; set; }
+
+    [YamlIgnore] public bool IsDocumentVersionsEnabled => DocumentVersions is { Enabled: true };
+
     [YamlIgnore] public ModelParser ModelParser { get; set; } = null!;
     [YamlIgnore] public string SourceFolder { get; set; } = null!;
 
