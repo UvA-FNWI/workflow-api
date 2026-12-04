@@ -170,7 +170,7 @@ public class PdfService(
         }
 
         ApplicationPdfMetadata? applicationMetadata = null;
-        if (inst.WorkflowDefinition == "Application")
+        if (workflowDefinition.IsDocumentVersionsEnabled)
         {
             var history = await workflowInstanceService.GetInstanceHistory(inst.Id, ct);
             var releaseUserIds = history.EventLogs.Select(log => log.ExecutedBy).Distinct().ToList();
