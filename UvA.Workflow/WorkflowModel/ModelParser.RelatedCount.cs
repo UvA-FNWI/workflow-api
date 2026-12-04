@@ -89,7 +89,15 @@ public partial class ModelParser
     {
         if (!property.IsComputed || string.IsNullOrWhiteSpace(property.Expression))
             return;
-        property.BoundComputedExpression = BindRelatedCountExpression(workflowDefinition, property.Expression);
+        try
+        {
+            property.BoundComputedExpression = BindRelatedCountExpression(workflowDefinition, property.Expression);
+        }
+        catch (Exception exception)
+        {
+            throw new Exception($"Invalid expression for computed property '{property.Name}': {exception.Message}",
+                exception);
+        }
     }
 
     private Expression BindRelatedCountExpression(WorkflowDefinition workflowDefinition, string expressionText)
