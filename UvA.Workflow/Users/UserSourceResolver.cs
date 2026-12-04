@@ -6,7 +6,7 @@ public class UserSourceResolver(
     IUserService userService,
     InstanceService instanceService,
     ModelService modelService,
-    IEnumerable<IUserSearchSource> searchSources)
+    IEnumerable<IUserSearchProvider> searchSources)
 {
     public async Task<IEnumerable<UserSearchResult>> Search(ServiceUserSourceDefinition? source, string query,
         bool allowsExternalUsers, CancellationToken ct)
@@ -14,10 +14,8 @@ public class UserSourceResolver(
         if (source == null)
             return await userService.FindUsers(query, allowsExternalUsers, ct);
 
-        var matches = await Task.WhenAll(GetSearchSources(source).Select(search =>
-            search is IUserSearchProvider provider
-                ? provider.FindUsers(query, source, ct)
-                : search.FindUsers(query, ct)));
+        var matches =
+            await Task.WhenAll(GetSearchSources(source).Select(search => search.FindUsers(query, source, ct)));
         return UserService.MergeSearchResults(matches, allowsExternalUsers);
     }
 
@@ -69,10 +67,7 @@ public class UserSourceResolver(
         foreach (var source in sources.OfType<ServiceUserSourceDefinition>())
         foreach (var search in GetSearchSources(source))
         {
-            var user = search is IUserSearchProvider provider
-                ? await provider.FindUser(username, source, ct)
-                : (await search.FindUsers(username, ct)).FirstOrDefault(candidate =>
-                    string.Equals(candidate.UserName, username, StringComparison.OrdinalIgnoreCase));
+            var user = await search.FindUser(username, source, ct);
             if (user != null && (allowsExternalUsers || !user.IsExternal) &&
                 string.Equals(user.UserName, username, StringComparison.OrdinalIgnoreCase))
                 return user;
@@ -81,8 +76,8 @@ public class UserSourceResolver(
         return null;
     }
 
-    private IEnumerable<IUserSearchSource> GetSearchSources(ServiceUserSourceDefinition source) =>
-        searchSources.Where(search => search is not IUserSearchProvider provider || provider.Name == source.Name);
+    private IEnumerable<IUserSearchProvider> GetSearchSources(ServiceUserSourceDefinition source) =>
+        searchSources.Where(search => search.Name is null || search.Name == source.Name);
 
     private async Task<Dictionary<string, IEnumerable<InstanceUser>>> LoadPropertyUsers(WorkflowInstance instance,
         UserSourceDefinition[] sources, string? containingProperty, CancellationToken ct)

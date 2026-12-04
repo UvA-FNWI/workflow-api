@@ -20,7 +20,7 @@ public static class WorkflowServiceCollectionExtensions
 
         services.AddScoped<ICurrentUserAccessor, NullCurrentUserAccessor>();
         services.AddScoped<IUserService, UserService>();
-        services.AddScoped<IUserSearchSource, RepositoryUserSearchSource>();
+        services.AddScoped<IUserSearchProvider, RepositoryUserSearchSource>();
         services.AddScoped<UserSourceResolver>();
         services.AddScoped<IOrganizationService, OrganizationService>();
 

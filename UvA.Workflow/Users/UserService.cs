@@ -150,7 +150,7 @@ public class UserService(
     IOrganizationService organizationService,
     IMemoryCache cache,
     IEnumerable<IUserDirectory> userDirectories,
-    IEnumerable<IUserSearchSource> userSearchSources,
+    IEnumerable<IUserSearchProvider> userSearchSources,
     IWorkflowInstanceRepository instanceRepository,
     ModelService modelService,
     ILogger<UserService> logger
@@ -158,7 +158,7 @@ public class UserService(
 {
     private readonly IMemoryCache _cache = cache;
     private readonly IReadOnlyList<IUserDirectory> _userDirectories = userDirectories.ToList();
-    private readonly IReadOnlyList<IUserSearchSource> _userSearchSources = userSearchSources.ToList();
+    private readonly IReadOnlyList<IUserSearchProvider> _userSearchSources = userSearchSources.ToList();
     private static string GetCacheKeyForRoles(string userName) => $"roles:{userName}";
     private static TimeSpan RolesCacheExpiration => TimeSpan.FromMinutes(15);
 

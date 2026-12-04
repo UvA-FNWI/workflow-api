@@ -17,7 +17,7 @@ public static class ServiceRegistations
         services.AddScoped<IDataNoseApiClient, DataNoseApiClient>();
         services.AddScoped<DataNoseUserDirectory>();
         services.AddScoped<IUserDirectory>(sp => sp.GetRequiredService<DataNoseUserDirectory>());
-        services.AddScoped<IUserSearchSource>(sp => sp.GetRequiredService<DataNoseUserDirectory>());
+        services.AddScoped<IUserSearchProvider>(sp => sp.GetRequiredService<DataNoseUserDirectory>());
         services.AddDataNoseUserSource();
         services.AddScoped(sp => new UserImpersonationPolicy(DataNoseDirectoryKeys.SuperAdminRoleName,
             sp.GetRequiredService<DataNoseUserDirectory>(),
