@@ -271,6 +271,23 @@ public class EffectService(
             storedValue = BsonConversionTools.GetStoredValue(storedValue, property);
         instance.SetProperty(storedValue, parts);
         await instanceService.SaveValue(instance, parts.Reverse().Skip(1).FirstOrDefault(), parts.Last(), ct);
+        SyncContextAfterPropertyWrite(instance, context, parts, storedValue);
+    }
+
+    private void SyncContextAfterPropertyWrite(
+        WorkflowInstance instance,
+        ObjectContext context,
+        string[] parts,
+        BsonValue storedValue)
+    {
+        var property = modelService.GetProperty(instance, parts);
+        if (property is not { IsComputed: false })
+            return;
+
+        if (parts.Length == 1)
+            context.Values[parts[0]] = ObjectContext.GetValue(storedValue, property);
+
+        context.ComputeProperties(modelService.WorkflowDefinitions[instance.WorkflowDefinition]);
     }
 
     private async Task EnsureExternalAccounts(
