@@ -122,9 +122,9 @@ public class LogicalConditionTests
     }
 
     [Fact]
-    public void ModelParser_RejectsLegacyLogicalWrapper()
+    public void ModelParser_AcceptsLegacyLogicalWrapper()
     {
-        var exception = Assert.Throws<Exception>(() => new ModelParser(new DictionaryProvider(new()
+        var parser = new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
             ["Project/Steps/Review.yaml"] = """
@@ -135,9 +135,10 @@ public class LogicalConditionTests
                                                   - event: Approved
                                                   - event: Waived
                                             """
-        })));
+        }));
 
-        Assert.Contains("Project/Steps/Review.yaml", exception.Message);
-        Assert.Contains("logical", exception.Message);
+        var step = parser.WorkflowDefinitions["Project"].Steps.Single(s => s.Name == "Review");
+        Assert.NotNull(step.Ends?.Or);
+        Assert.Equal(2, step.Ends.Or.Count);
     }
 }

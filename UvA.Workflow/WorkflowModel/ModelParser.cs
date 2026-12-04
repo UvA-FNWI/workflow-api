@@ -959,6 +959,7 @@ public partial class ModelParser
     private T Parse<T>(string file)
     {
         var content = _contentProvider.GetFile(file);
+        content = LogicalConditionYamlCompatibility.Rewrite(content);
         try
         {
             Log.Debug("Parsing {File} for {Type}", file, typeof(T).Name);
