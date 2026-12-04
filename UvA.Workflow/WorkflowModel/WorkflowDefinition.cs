@@ -184,6 +184,10 @@ public partial class WorkflowDefinition : INamed, IDeclaredKeys
             : property.Messages == true;
     }
 
+    [YamlMember(Alias = "pdfExport")] public PdfExportConfiguration? PdfExport { get; set; }
+
+    [YamlIgnore] public bool IsPdfExportEnabled => PdfExport?.Enabled == true;
+
     [YamlIgnore] public ModelParser ModelParser { get; set; } = null!;
     [YamlIgnore] public string SourceFolder { get; set; } = null!;
 

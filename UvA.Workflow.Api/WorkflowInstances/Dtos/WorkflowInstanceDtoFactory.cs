@@ -59,7 +59,7 @@ public class WorkflowInstanceDtoFactory(
         var submissions = (await instanceService.GetAllowedSubmissions(instance, ct, context: context)).ToArray();
         var permissions = await rightsService.GetAllowedActions(instance, context, RightsEvaluationMode.RequestContext,
             RoleAction.ViewAdminTools, RoleAction.Edit, RoleAction.ViewCorrespondence, RoleAction.ViewHistory,
-            RoleAction.AddMessages, RoleAction.ViewMessages);
+            RoleAction.AddMessages, RoleAction.ViewMessages, RoleAction.ExportInstancePdf);
         var messageActions = includeFieldMessages && workflowDefinition.MessagesEnabled ? permissions : null;
         // Both admin-tool and impersonation visibility are evaluated against the real user (ignoring any
         // active impersonation); resolve them in a single pass over the instance's roles.

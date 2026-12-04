@@ -16,6 +16,7 @@ using UvA.Workflow.Users.DataNose;
 using UvA.Workflow.Users.EduId;
 using UvA.Workflow.Users.EntraId;
 using UvA.Workflow.Jobs;
+using UvA.Workflow.Pdf;
 using UvA.Workflow.Users;
 
 string corsPolicyName = "_CorsPolicy";
@@ -41,6 +42,7 @@ builder.Host.UseSerilog((context, services, configuration) =>
 var config = builder.Configuration;
 config.AddJsonFile("appsettings.local.json", true, true);
 builder.Services.AddWorkflowCore(builder.Configuration);
+builder.Services.AddScoped<PdfService>();
 builder.Services.AddWorkflowApiCore();
 builder.Services
     .AddControllers(opts => opts.Filters.Add<WorkflowVersionFilter>())

@@ -181,9 +181,40 @@
           "$ref": "#/definitions/MessagesSettings"
         }
       ]
+    },
+    "pdfExport": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/PdfExportConfiguration"
+        }
+      ]
     }
   },
   "definitions": {
+    "PdfExportConfiguration": {
+      "title": "PdfExportConfiguration",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When true, users with the ExportInstancePdf role action may export instances of this workflow type"
+        },
+        "excludeForms": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Form names omitted from instance PDF export"
+        },
+        "excludeProperties": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Property names omitted from PDF export across included forms"
+        }
+      }
+    },
     "BilingualString": {
       "title": "BilingualString",
       "type": "object",
@@ -442,7 +473,8 @@
         "ImpersonateRoles",
         "ViewResults",
         "ViewCorrespondence",
-        "ViewHistory"
+        "ViewHistory",
+        "ExportInstancePdf"
       ]
     },
     "Effect": {
