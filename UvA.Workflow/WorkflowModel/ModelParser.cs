@@ -30,7 +30,8 @@ public partial class ModelParser
         ["Check"] = typeof(CheckPropertyDefinition),
         ["Currency"] = typeof(CurrencyPropertyDefinition),
         ["File"] = typeof(FilePropertyDefinition),
-        ["User"] = typeof(UserPropertyDefinition)
+        ["User"] = typeof(UserPropertyDefinition),
+        ["OrgFunction"] = typeof(ChoicePropertyDefinition),
     }.SelectMany(entry => new[] { entry.Key, $"{entry.Key}!", $"[{entry.Key}]", $"[{entry.Key}]!" }
         .Select(type => new KeyValuePair<string, Type>(type, entry.Value))).ToDictionary();
 
@@ -433,11 +434,11 @@ public partial class ModelParser
         foreach (var role in workflowDefinition.Roles)
             PreProcess(role, workflowDefinition);
 
-        foreach (var ent in workflowDefinition.Properties)
+        for (var i = 0; i < workflowDefinition.Properties.Count; i++)
         {
+            var ent = workflowDefinition.Properties[i];
             ent.ParentType = workflowDefinition;
-            ent.Name = ent.Name;
-            PreProcess(ent);
+            workflowDefinition.Properties[i] = PreProcess(ent);
         }
 
         foreach (var form in workflowDefinition.Forms)
@@ -794,16 +795,29 @@ public partial class ModelParser
 
     private PropertyDefinition PreProcess(PropertyDefinition propertyDefinition)
     {
+        propertyDefinition = CoerceInlineChoice(propertyDefinition);
+
         if (propertyDefinition is ChoicePropertyDefinition choice)
         {
             foreach (var entry in choice.Values ?? [])
                 PreProcess(entry);
 
-            if (choice.ParentType.ValueSets.TryGetValue(choice.UnderlyingType, out var set) ||
-                ValueSets.TryGetValue(choice.UnderlyingType, out set))
+            if (string.Equals(choice.UnderlyingType, "OrgFunction", StringComparison.OrdinalIgnoreCase))
+            {
+                choice.Values = GlobalRoles
+                    .Where(role => role.Assignable)
+                    .OrderBy(role => role.Order)
+                    .ThenBy(role => role.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(role => new Choice { Name = role.Name, Text = role.DisplayTitle })
+                    .ToList();
+            }
+            else if (choice.ParentType.ValueSets.TryGetValue(choice.UnderlyingType, out var set) ||
+                     ValueSets.TryGetValue(choice.UnderlyingType, out set))
             {
                 choice.Values = set.Values;
                 choice.Sorting = set.Sorting;
+                foreach (var entry in choice.Values)
+                    PreProcess(entry);
             }
 
             if (choice.Values == null)
@@ -818,6 +832,7 @@ public partial class ModelParser
                                               $"Invalid data type {workflow.Type} for property {workflow.Name}");
 
         PreProcess(propertyDefinition.Condition, propertyDefinition.ParentType);
+        PreProcess(propertyDefinition.Validation, propertyDefinition.ParentType);
         PreProcess(propertyDefinition.OnSave, propertyDefinition.ParentType);
 
         if (propertyDefinition.LinkedTo != null &&
@@ -857,6 +872,48 @@ public partial class ModelParser
         }
 
         return propertyDefinition;
+    }
+
+    private static PropertyDefinition CoerceInlineChoice(PropertyDefinition propertyDefinition)
+    {
+        if (propertyDefinition.Values is not { Count: > 0 } || propertyDefinition is ChoicePropertyDefinition)
+            return propertyDefinition;
+
+        if (propertyDefinition is not StringPropertyDefinition)
+            throw new Exception(
+                $"Property '{propertyDefinition.Name}' defines inline values but type is {propertyDefinition.Type}");
+
+        var choice = new ChoicePropertyDefinition();
+        CopyPropertyDefinition(propertyDefinition, choice);
+        choice.Values = propertyDefinition.Values;
+        if (propertyDefinition.Layout?.TryGetValue("type", out var layoutType) == true &&
+            Enum.TryParse<ChoiceControl>(layoutType?.ToString(), true, out var control))
+            choice.Control = control;
+
+        return choice;
+    }
+
+    private static void CopyPropertyDefinition(PropertyDefinition from, PropertyDefinition to)
+    {
+        to.Name = from.Name;
+        to.Text = from.Text;
+        to.Visibility = from.Visibility;
+        to.ShortText = from.ShortText;
+        to.Type = from.Type;
+        to.Default = from.Default;
+        to.Expression = from.Expression;
+        to.Description = from.Description;
+        to.ParentType = from.ParentType;
+        to.Condition = from.Condition;
+        to.Validation = from.Validation;
+        to.OnSave = from.OnSave;
+        to.HideInResults = from.HideInResults;
+        to.Results = from.Results;
+        to.Sources = from.Sources;
+        to.LinkedTo = from.LinkedTo;
+        to.Layout = from.Layout;
+        to.Messages = from.Messages;
+        to.Values = from.Values;
     }
 
     private void PreProcess(Condition? condition, WorkflowDefinition? workflowDefinition = null)
