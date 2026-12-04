@@ -122,18 +122,16 @@ public class LogicalConditionTests
     }
 
     [Fact]
-    public void ModelParser_AcceptsLegacyLogicalWrapper()
+    public void ModelParser_AcceptsNativeOrEnds()
     {
         var parser = new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
             ["Project/Steps/Review.yaml"] = """
                                             ends:
-                                              logical:
-                                                operator: Or
-                                                children:
-                                                  - event: Approved
-                                                  - event: Waived
+                                              or:
+                                                - event: Approved
+                                                - event: Waived
                                             """
         }));
 
