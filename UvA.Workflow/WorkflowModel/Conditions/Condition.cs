@@ -46,6 +46,11 @@ public class Condition
     public DeadlineCondition? Deadline { get; set; }
 
     /// <summary>
+    /// True when a related instance linked via a reference property matches a nested condition.
+    /// </summary>
+    public ExistsCondition? Exists { get; set; }
+
+    /// <summary>
     /// Use a named reusable condition
     /// </summary>
     public string? Name { get; set; }
@@ -61,7 +66,8 @@ public class Condition
 
     internal CompositeCondition? Composite => And ?? (CompositeCondition?)Or;
 
-    public IConditionPart Part => Value ?? Composite ?? Date ?? Deadline ?? Event ?? NamedCondition?.Part!;
+    public IConditionPart Part =>
+        Value ?? Composite ?? Date ?? Deadline ?? Event ?? Exists ?? NamedCondition?.Part!;
 
     public IEnumerable<Lookup> Properties => Part?.Properties ?? [];
 
@@ -78,7 +84,7 @@ public class Condition
     [OnDeserialized]
     private void ValidateParts()
     {
-        IConditionPart?[] parts = [Value, And, Or, Event, Date, Deadline];
+        IConditionPart?[] parts = [Value, And, Or, Event, Date, Deadline, Exists];
         if (parts.Count(part => part != null) > 1)
             throw new InvalidOperationException("A condition can have at most one check.");
     }
@@ -177,54 +183,70 @@ public class Value : IConditionPart
     /// </summary>
     public string Property { get; set; } = null!;
 
-    private Expression PropertyExpression => ExpressionParser.Parse(Property);
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundPropertyExpression { get; set; }
+
+    private Expression PropertyExpression => BoundPropertyExpression ?? ExpressionParser.Parse(Property);
 
     /// <summary>
     /// Value the property should be equal to. If this is a literal string, it must be prefixed with an equals sign 
     /// </summary>
     public string? Equal { get; set; }
 
-    private Expression? EqualExpression => ExpressionParser.Parse(Equal);
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundEqualExpression { get; set; }
+
+    private Expression? EqualExpression => BoundEqualExpression ?? ExpressionParser.Parse(Equal);
 
     /// <summary>
     /// Value the property should be less than 
     /// </summary>
     public string? LessThan { get; set; }
 
-    private Expression? LessThanExpression => ExpressionParser.Parse(LessThan);
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundLessThanExpression { get; set; }
+
+    private Expression? LessThanExpression => BoundLessThanExpression ?? ExpressionParser.Parse(LessThan);
 
     /// <summary>
     /// Value the property should be less than or equal to
     /// </summary>
     public string? LessThanOrEqual { get; set; }
 
-    private Expression? LessThanOrEqualExpression => ExpressionParser.Parse(LessThanOrEqual);
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundLessThanOrEqualExpression { get; set; }
+
+    private Expression? LessThanOrEqualExpression =>
+        BoundLessThanOrEqualExpression ?? ExpressionParser.Parse(LessThanOrEqual);
 
     /// <summary>
     /// Value the property should be greater than 
     /// </summary>
     public string? GreaterThan { get; set; }
 
-    private Expression? GreaterThanExpression => ExpressionParser.Parse(GreaterThan);
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundGreaterThanExpression { get; set; }
+
+    private Expression? GreaterThanExpression => BoundGreaterThanExpression ?? ExpressionParser.Parse(GreaterThan);
 
     /// <summary>
     /// Value the property should be greater than or equal to 
     /// </summary>
     public string? GreaterThanOrEqual { get; set; }
 
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundGreaterThanOrEqualExpression { get; set; }
+
+    private Expression? GreaterThanOrEqualExpression =>
+        BoundGreaterThanOrEqualExpression ?? ExpressionParser.Parse(GreaterThanOrEqual);
+
     /// <summary>
     /// Array the property should be in 
     /// </summary>
     public string? In { get; set; }
 
-    private Expression? InExpression => ExpressionParser.Parse(In);
+    [JsonIgnore] [YamlIgnore] internal Expression? BoundInExpression { get; set; }
+
+    private Expression? InExpression => BoundInExpression ?? ExpressionParser.Parse(In);
 
     /// <summary>
     /// If set, check whether the property is empty 
     /// </summary>
     public bool? IsEmpty { get; set; }
-
-    private Expression? GreaterThanOrEqualExpression => ExpressionParser.Parse(GreaterThanOrEqual);
 
     /// <summary>
     /// Maximum length of a string
