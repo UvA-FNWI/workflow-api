@@ -155,7 +155,7 @@ public class PropertySchemaTests
         await documentation.Load(CancellationToken.None);
         var generator = new Generator(documentation)
         {
-            UserSourceYamlTypes = [DataNoseUserSourceDefinition.YamlType]
+            UserSourceTypes = [DataNoseUserSourceDefinition.YamlType]
         };
         return generator.Generate(typeof(PropertyDefinition));
     }

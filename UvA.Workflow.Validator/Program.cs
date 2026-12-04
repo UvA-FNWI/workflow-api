@@ -33,7 +33,7 @@ if (!Directory.Exists(fullPath))
 try
 {
     using var host = builder.Build();
-    _ = new ModelParser(new FileSystemProvider(fullPath), host.Services.GetServices<UserSourceYamlType>());
+    _ = new ModelParser(new FileSystemProvider(fullPath), host.Services.GetServices<UserSourceType>());
     Console.WriteLine("Config is valid.");
     return 0;
 }

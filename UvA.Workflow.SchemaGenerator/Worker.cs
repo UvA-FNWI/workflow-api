@@ -6,7 +6,7 @@ using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.SchemaGenerator;
 
-public class Worker(IHostApplicationLifetime lifetime, IEnumerable<UserSourceYamlType> userSources) : BackgroundService
+public class Worker(IHostApplicationLifetime lifetime, IEnumerable<UserSourceType> userSources) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -14,7 +14,7 @@ public class Worker(IHostApplicationLifetime lifetime, IEnumerable<UserSourceYam
         var reader = new DocumentationReader();
         await reader.Load(stoppingToken);
         Type[] sharedTypes = [typeof(PropertyDefinition), typeof(Condition)];
-        var generator = new Generator(reader, sharedTypes) { UserSourceYamlTypes = userSources };
+        var generator = new Generator(reader, sharedTypes) { UserSourceTypes = userSources };
 
         Type[] types =
         [

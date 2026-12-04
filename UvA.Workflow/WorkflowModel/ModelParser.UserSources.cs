@@ -4,8 +4,8 @@ namespace UvA.Workflow.WorkflowModel;
 
 public partial class ModelParser
 {
-    public ModelParser(IContentProvider contentProvider, IEnumerable<UserSourceYamlType> userSourceYamlTypes)
-        : this(contentProvider, userSourceYamlTypes.ToDictionary(type => type.ServiceName, type => type.DefinitionType))
+    public ModelParser(IContentProvider contentProvider, IEnumerable<UserSourceType> userSourceTypes)
+        : this(contentProvider, userSourceTypes.ToDictionary(type => type.ServiceName, type => type.DefinitionType))
     {
     }
 

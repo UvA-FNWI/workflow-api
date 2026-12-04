@@ -14,7 +14,7 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
     private readonly NullabilityInfoContext _nullabilityInfoContext = new();
     private Type _rootType = null!;
 
-    public IEnumerable<UserSourceYamlType> UserSourceYamlTypes { get; init; } = [];
+    public IEnumerable<UserSourceType> UserSourceTypes { get; init; } = [];
 
     public JsonSchema Generate(Type type)
     {
@@ -50,7 +50,7 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
         {
             schema = new JsonSchema { Type = JsonObjectType.Object };
             _schemas.Add(type, schema);
-            foreach (var yamlType in UserSourceYamlTypes)
+            foreach (var yamlType in UserSourceTypes)
             {
                 var source = Get(yamlType.DefinitionType);
                 source.Properties["type"].Enumeration.Add(ServiceUserSourceDefinition.TypeName);

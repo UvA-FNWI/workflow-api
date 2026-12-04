@@ -6,7 +6,7 @@ namespace UvA.Workflow.Users.DataNose;
 public sealed class DataNoseUserSourceDefinition : ServiceUserSourceDefinition
 {
     public const string ServiceName = "DataNose";
-    public static UserSourceYamlType YamlType { get; } = new(ServiceName, typeof(DataNoseUserSourceDefinition));
+    public static UserSourceType YamlType { get; } = new(ServiceName, typeof(DataNoseUserSourceDefinition));
 
     /// <summary>Limits the directory search to the specified user groups.</summary>
     public DataNoseSearchOptions? SearchOptions { get; set; }

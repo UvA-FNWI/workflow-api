@@ -13,7 +13,7 @@ public abstract class ServiceUserSourceDefinition : UserSourceDefinition
     public string Name { get; set; } = null!;
 }
 
-public sealed record UserSourceYamlType(string ServiceName, Type DefinitionType);
+public sealed record UserSourceType(string ServiceName, Type DefinitionType);
 
 /// <summary>Offers users stored in a workflow property.</summary>
 public sealed class PropertyUserSourceDefinition : UserSourceDefinition
