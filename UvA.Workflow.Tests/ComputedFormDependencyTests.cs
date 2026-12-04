@@ -66,7 +66,7 @@ public class ComputedFormDependencyTests
     {
         var (model, instanceService, instance, form, _) = Create();
         var service = new SubmissionService(model, instanceService, null!, null!, null!,
-            UnitTestsHelpers.CreateMessageThreadCountEnricher());
+            UnitTestsHelpers.CreateMessageThreadCountEnricher(), Mock.Of<DocumentVersionRegisterService>());
         var state = FormSubmissionState.Resolve(instance, form, model.WorkflowDefinitions[instance.WorkflowDefinition]);
 
         var result = await service.SubmitSubmission(new SubmissionContext(instance, state, form, form.Name),

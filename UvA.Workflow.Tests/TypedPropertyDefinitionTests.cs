@@ -179,6 +179,15 @@ public class TypedPropertyDefinitionTests
         Assert.Equal(expected, property.Control);
     }
 
+    [Fact]
+    public void Parser_MapsLegacyLayoutMultilineToTextAreaControl()
+    {
+        var property = Assert.IsType<StringPropertyDefinition>(ParseProperty(
+            "name: ReleaseLog\ntype: String\nlayout:\n  multiline: true"));
+
+        Assert.Equal(StringControl.TextArea, property.Control);
+    }
+
     private static PropertyDefinition ParseProperty(string yaml)
     {
         var content = "name: Project\ntitlePlural: Projects\nproperties:\n  - " + yaml.Replace("\n", "\n    ");

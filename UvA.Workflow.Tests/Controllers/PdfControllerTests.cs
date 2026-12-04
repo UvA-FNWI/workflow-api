@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using UvA.Workflow.Api.Pdf;
+using UvA.Workflow.Events;
 using UvA.Workflow.Infrastructure;
+using UvA.Workflow.Journaling;
 using UvA.Workflow.Pdf;
 using UvA.Workflow.Tests.Controllers.Helpers;
 using UvA.Workflow.Tests.Helpers;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
 
 namespace UvA.Workflow.Tests.Controllers;
@@ -15,7 +19,12 @@ public class PdfControllerTests : ControllerTestsBase
         => new(
             _workflowInstanceRepoMock.Object,
             new PdfService(_modelService, _instanceService, _workflowInstanceRepoMock.Object, _rightsService,
-                _artifactServiceMock.Object, _userRepoMock.Object),
+                _artifactServiceMock.Object, _userRepoMock.Object,
+                new WorkflowInstanceService(_modelService, _workflowInstanceRepoMock.Object,
+                    Mock.Of<IInstanceJournalService>(),
+                    Mock.Of<IInstanceEventRepository>(),
+                    Mock.Of<IUserService>(),
+                    _userRepoMock.Object)),
             _rightsService,
             _modelService,
             NullLogger<PdfController>.Instance);

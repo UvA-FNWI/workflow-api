@@ -122,7 +122,8 @@ public class WorkflowTests
         _submissionService =
             new SubmissionService(_modelService, _instanceService,
                 _instanceJournalServiceMock.Object, _jobService, _effectService,
-                UnitTestsHelpers.CreateMessageThreadCountEnricher());
+                UnitTestsHelpers.CreateMessageThreadCountEnricher(),
+                Mock.Of<DocumentVersionRegisterService>());
         _answerConversionService = new AnswerConversionService(
             _userServiceMock.Object,
             _userRepoMock.Object);

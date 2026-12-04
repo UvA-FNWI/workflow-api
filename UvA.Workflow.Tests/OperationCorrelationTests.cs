@@ -91,7 +91,8 @@ public class OperationCorrelationTests : ControllerTestsBase
             _instanceService, Options.Create(new WorkerOptions { WorkerGroup = "test" }));
         var service = new SubmissionService(_modelService, _instanceService,
             _instanceJournalServiceMock.Object, jobService, effectService,
-            UnitTestsHelpers.CreateMessageThreadCountEnricher());
+            UnitTestsHelpers.CreateMessageThreadCountEnricher(),
+            Mock.Of<DocumentVersionRegisterService>());
         var context = new SubmissionContext(instance, FormSubmissionState.Resolve(instance, form,
             _modelService.WorkflowDefinitions[instance.WorkflowDefinition]), form, form.Name);
 

@@ -42,7 +42,8 @@ public class ActionsControllerTests : ControllerTestsBase
                 _workflowInstanceService,
                 new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
                 _loggerFactory.CreateLogger<WorkflowInstanceDtoFactory>(),
-                _undoService);
+                _undoService,
+                Mock.Of<IUserRepository>());
     }
 
     [Theory]

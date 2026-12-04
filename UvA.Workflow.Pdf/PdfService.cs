@@ -23,7 +23,8 @@ public class PdfService(
     IWorkflowInstanceRepository instanceRepository,
     RightsService rightsService,
     IArtifactService artifactService,
-    IUserRepository userRepository)
+    IUserRepository userRepository,
+    WorkflowInstanceService workflowInstanceService)
 {
     private const int LogoFetchTimeoutSeconds = 10;
     private const int MaxMergedAttachmentBytes = 25 * 1024 * 1024;
@@ -168,9 +169,23 @@ public class PdfService(
             }
         }
 
+        ApplicationPdfMetadata? applicationMetadata = null;
+        if (inst.WorkflowDefinition == "Application")
+        {
+            var history = await workflowInstanceService.GetInstanceHistory(inst.Id, ct);
+            var releaseUserIds = history.EventLogs.Select(log => log.ExecutedBy).Distinct().ToList();
+            var releaseUsers = (await userRepository.GetByIds(releaseUserIds, ct)).ToDictionary(u => u.Id);
+            applicationMetadata = ApplicationPdfMetadataBuilder.Build(
+                inst,
+                context,
+                workflowDefinition,
+                history,
+                releaseUsers);
+        }
+
         var documents = new List<IDocument>
         {
-            new InstanceDocument(modelService, inst, language, logo, context)
+            new InstanceDocument(modelService, inst, language, logo, context, applicationMetadata)
         };
 
         foreach (var form in formModels)

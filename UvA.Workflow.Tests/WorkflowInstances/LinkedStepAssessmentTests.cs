@@ -192,7 +192,8 @@ public class LinkedStepAssessmentTests
             FormSubmissionState.Resolve(setup.Core.Student, form, setup.Core.Model.WorkflowDefinitions["Individual"]),
             form, form.Name);
         var submissions = new SubmissionService(setup.Core.Model, setup.Instances,
-            Mock.Of<IInstanceJournalService>(), null!, null!, UnitTestsHelpers.CreateMessageThreadCountEnricher());
+            Mock.Of<IInstanceJournalService>(), null!, null!, UnitTestsHelpers.CreateMessageThreadCountEnricher(),
+            Mock.Of<DocumentVersionRegisterService>());
 
         var result = await submissions.SubmitSubmission(context, new User(), default);
 

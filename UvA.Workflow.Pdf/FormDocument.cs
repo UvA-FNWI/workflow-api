@@ -30,7 +30,8 @@ public class FormDocument(
         var submissionState = FormSubmissionState.Resolve(instance, form, form.WorkflowDefinition);
         container.Column(column =>
         {
-            column.Item().Text(Localize(form.DisplayName)).Style(TextStyle.Default.FontSize(20).SemiBold());
+            column.Item().Text(Localize(ResolveFormSectionTitle(form)))
+                .Style(TextStyle.Default.FontSize(20).SemiBold());
             if (submissionState.IsSubmitted && submissionState.DateSubmitted != null)
             {
                 column.Item().Text(
@@ -43,6 +44,18 @@ public class FormDocument(
 
             column.Item().Height(15);
         });
+    }
+
+    private static BilingualString ResolveFormSectionTitle(Form form)
+    {
+        if (!string.IsNullOrWhiteSpace(form.Step))
+        {
+            var step = form.WorkflowDefinition.AllSteps.FirstOrDefault(s => s.Name == form.Step);
+            if (step?.Title != null)
+                return step.DisplayTitle;
+        }
+
+        return form.DisplayName;
     }
 
     private void ComposeContent(IContainer container)

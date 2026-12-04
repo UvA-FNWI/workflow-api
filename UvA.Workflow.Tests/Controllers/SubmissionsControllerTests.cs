@@ -38,7 +38,8 @@ public class SubmissionsControllerTests : ControllerTestsBase
         _submissionService =
             new SubmissionService(_modelService, _instanceService,
                 _instanceJournalServiceMock.Object, _jobService, _effectService,
-                UnitTestsHelpers.CreateMessageThreadCountEnricher());
+                UnitTestsHelpers.CreateMessageThreadCountEnricher(),
+                Mock.Of<DocumentVersionRegisterService>());
         _submissionDtoFactory =
             new SubmissionDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config), _modelService,
                 _instanceService, _rightsService);
@@ -53,7 +54,8 @@ public class SubmissionsControllerTests : ControllerTestsBase
                 _workflowInstanceService,
                 new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
                 _loggerFactory.CreateLogger<WorkflowInstanceDtoFactory>(),
-                _undoService);
+                _undoService,
+                Mock.Of<IUserRepository>());
         _answerService = new AnswerService(
             _modelService,
             _instanceService,

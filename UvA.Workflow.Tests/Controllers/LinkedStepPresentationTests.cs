@@ -382,6 +382,6 @@ internal sealed class LinkedStepApiSetup
         Factory = new WorkflowInstanceDtoFactory(Instances, Core.Model, submissions, Rights,
             new StepVersionService(Core.Model), new StepProgressResolver(Core.Model), workflows,
             new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
-            NullLogger<WorkflowInstanceDtoFactory>.Instance, undo);
+            NullLogger<WorkflowInstanceDtoFactory>.Instance, undo, Mock.Of<IUserRepository>());
     }
 }
