@@ -84,6 +84,11 @@ public class UndoService(
 
     private async Task<bool> IsAuthorized(WorkflowInstance instance, OperationMetadata operation)
     {
+        // IB&P document release is irreversible from the dossier (audit trail only).
+        if (operation.Type == OperationType.FormSubmission &&
+            operation.Source.Equals("DocumentRelease", StringComparison.Ordinal))
+            return false;
+
         var allowed = await rightsService.GetAllowedActionsForStep(
             instance, operation.Step, RoleAction.Undo);
         return allowed.Any(action => operation.Type switch

@@ -16,11 +16,12 @@ public class ScreensController(ScreenDataService screenDataService) : ApiControl
     public async Task<ActionResult<ScreenDataDto>> GetScreenData(
         string workflowDefinition,
         string screenName,
+        [FromQuery] string? parentId,
         CancellationToken ct)
     {
         try
         {
-            var screenData = await screenDataService.GetScreenData(screenName, workflowDefinition, ct);
+            var screenData = await screenDataService.GetScreenData(screenName, workflowDefinition, ct, parentId);
             return Ok(screenData);
         }
         catch (ArgumentException ex)

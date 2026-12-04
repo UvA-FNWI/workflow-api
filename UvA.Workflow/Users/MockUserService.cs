@@ -35,6 +35,10 @@ public class MockUserService(IUserRepository userRepository, IMemoryCache cache)
 
     public Task<IEnumerable<string>> GetRolesOfCurrentUser(CancellationToken ct = default) => Task.FromResult(Roles);
 
+    public void InvalidateRoles(string userName)
+    {
+    }
+
     public Task<Organization?> GetOrganizationForUser(string uid, CancellationToken ct = default)
         => Task.FromResult<Organization?>(null);
 

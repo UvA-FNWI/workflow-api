@@ -754,6 +754,7 @@ public class InstanceServiceEnrichTests
             rightsService,
             UnitTestsHelpers.CreateMailBuilder(layoutResolver.Object),
             new WorkflowContextEnricher(repository.Object, modelService, Mock.Of<IAssessmentService>()),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
     }
 }

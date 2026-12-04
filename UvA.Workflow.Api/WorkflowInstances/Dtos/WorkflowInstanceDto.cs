@@ -30,8 +30,10 @@ public record WorkflowInstanceDto(
     bool CanImpersonate,
     string[] ViewerRoles,
     InfoCardDto[] InfoCards,
+    RelatedScreenDto[] RelatedScreens,
     bool WorkflowStopped = false,
-    BilingualString? StopMessage = null
+    BilingualString? StopMessage = null,
+    int? OpenMessageThreadCount = null
 );
 
 public record FieldDto(string? Key, BilingualString Title, object? Value, bool IsHighlighted, int? Order);
@@ -98,7 +100,8 @@ public record StepDto(
     List<SubmissionDto>? Submissions = null,
     bool IsAvailable = false,
     ImportedStepSourceDto? ImportedFrom = null,
-    StepImportStatus? ImportStatus = null);
+    StepImportStatus? ImportStatus = null,
+    string Group = SectionGroups.DefaultId);
 
 public record ActionDto(
     ActionType Type,
@@ -108,6 +111,7 @@ public record ActionDto(
     string? UserId = null,
     MailMessage? Mail = null,
     string? Property = null,
+    string? TargetWorkflowDefinition = null,
     string[] Steps = null!,
     ActionIntent Intent = ActionIntent.Primary,
     FormLayout? FormLayout = null,
@@ -125,7 +129,8 @@ public record ActionDto(
             RoleAction.CreateRelatedInstance => new(
                 ActionType.CreateInstance,
                 action.Action.Label ?? Add(action.WorkflowDefinition?.DisplayTitle ?? "form"),
-                Form: action.Action.Property
+                Property: action.Action.Property,
+                TargetWorkflowDefinition: action.WorkflowDefinition?.Name
             ),
             RoleAction.Execute => new(
                 ActionType.Execute,

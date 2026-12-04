@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Moq;
 using UvA.Workflow.Api.WorkflowInstances;
 using UvA.Workflow.Api.WorkflowInstances.Dtos;
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Tests.WorkflowInstances;
 using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
@@ -88,9 +89,10 @@ public class LinkedStepImpersonationTests
                 new HttpContextAccessor { HttpContext = Http }, Users.Object);
             Rights = new RightsService(Core.Model, Users.Object, Core.Repository.Object, Core.Resolver, Impersonation);
             var instances = new InstanceService(Core.Repository.Object, Core.Model, Users.Object, Rights,
-                null!, Core.Enricher, Core.Resolver);
+                null!, Core.Enricher, Core.Resolver, UnitTestsHelpers.CreateMessageThreadCountEnricher());
             Controller = new WorkflowInstancesController(Users.Object, null!, Rights, null!, Core.Repository.Object,
-                instances, null!, null!, Core.Model, Impersonation, null!, null!, null!, null!);
+                instances, null!, null!, Core.Model, Impersonation, null!, null!, null!, null!,
+                Mock.Of<IFunctionAssignmentStepCompletion>());
         }
     }
 }

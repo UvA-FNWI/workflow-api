@@ -40,6 +40,11 @@ public partial class WorkflowDefinition : INamed, IDeclaredKeys
     public int? Index { get; set; }
 
     /// <summary>
+    /// Optional icon for overview list entries (hub navigation).
+    /// </summary>
+    public Icon? Icon { get; set; }
+
+    /// <summary>
     /// Always show this entity type to the user, even if the user has no rights 
     /// </summary>
     public bool IsAlwaysVisible { get; set; }
@@ -302,11 +307,17 @@ public class EventDefinition : INamed
     /// </summary>
     public bool ResetParentStep { get; set; }
 
+    /// <summary>
+    /// Step names whose open version is frozen when this event is recorded. Used to snapshot parallel assurance tracks on document release.
+    /// </summary>
+    public List<string>? FreezesStepVersions { get; set; }
+
     public EventDefinition Clone() => new()
     {
         Name = Name,
         Label = Label,
         Suppresses = Suppresses == null ? null : [.. Suppresses],
-        ResetParentStep = ResetParentStep
+        ResetParentStep = ResetParentStep,
+        FreezesStepVersions = FreezesStepVersions == null ? null : [.. FreezesStepVersions]
     };
 }

@@ -8,6 +8,7 @@ using UvA.Workflow.Migrations;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Persistence;
 using UvA.Workflow.Submissions;
+using UvA.Workflow.Users;
 using UvA.Workflow.Versioning;
 
 namespace UvA.Workflow;
@@ -40,11 +41,20 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<IMailLayoutResolver, MailLayoutResolver>();
         services.AddScoped<MailBuilder>();
 
+        services.Configure<FunctionAssignmentOptions>(config.GetSection(FunctionAssignmentOptions.Section));
+        services.AddScoped<IFunctionAssignmentStore, FunctionAssignmentStore>();
+        services.AddScoped<IFunctionAssignmentPolicy, FunctionAssignmentPolicy>();
+        services.AddScoped<IFunctionAssignmentBootstrapService, FunctionAssignmentBootstrapService>();
+        services.AddScoped<IFunctionAssignmentStepCompletion, FunctionAssignmentStepCompletion>();
+        services.AddScoped<FunctionAssignmentUserDirectory>();
+        services.AddScoped<FunctionAssignmentStaffResolver>();
+
         services.AddScoped<IAnswerService, AnswerService>();
         services.AddScoped<DummyAnswerGenerator>();
         services.AddScoped<SubmissionService>();
         services.AddScoped<RightsService>();
         services.AddScoped<MessageService>();
+        services.AddScoped<MessageThreadCountEnricher>();
         services.AddScoped<JobService>();
         services.AddScoped<EffectService>();
         services.AddScoped<ActionExecutionService>();

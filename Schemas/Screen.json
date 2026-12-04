@@ -11,6 +11,76 @@
       "type": "string",
       "description": "Internal name of the screen"
     },
+    "workflowDefinition": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "Workflow definition whose instances this screen lists. Defaults to the owning definition."
+    },
+    "relation": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "Parent-scoped related-screen marker; such screens are omitted from the register overview hub."
+    },
+    "title": {
+      "description": "User-facing title for overview navigation and the screen page heading.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/BilingualString"
+        }
+      ]
+    },
+    "description": {
+      "description": "Optional subtitle shown on the overview list.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/BilingualString"
+        }
+      ]
+    },
+    "index": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Sort order when multiple screens from the same workflow appear on the overview."
+    },
+    "group": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "Overview / dossier section id; defaults to <see cref=\"F:UvA.Workflow.WorkflowModel.SectionGroups.DefaultId\"/> when omitted."
+    },
+    "condition": {
+      "description": "Optional condition for showing this screen in overview navigation.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "Condition.json"
+        }
+      ]
+    },
     "columns": {
       "type": "array",
       "description": "List of columns to display on this screen",
@@ -18,13 +88,30 @@
         "$ref": "#/definitions/Column"
       }
     },
+    "defaults": {
+      "type": [
+        "null",
+        "object"
+      ],
+      "description": "Property values applied when creating an instance from this screen.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "matchProperty": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "When a related-screen request supplies parentId, list instances that share this\n            property with that instance instead of children by ParentId."
+    },
     "grouping": {
       "oneOf": [
         {
           "type": "null"
         },
         {
-          "description": "Optional grouping configuration for screen data",
+          "description": "Optional grouping configuration for grouping screen data by steps",
           "$ref": "#/definitions/ScreenGrouping"
         }
       ]
@@ -49,6 +136,23 @@
     }
   },
   "definitions": {
+    "BilingualString": {
+      "title": "BilingualString",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "nl"
+      ],
+      "properties": {
+        "en": {
+          "type": "string"
+        },
+        "nl": {
+          "type": "string"
+        }
+      }
+    },
     "Column": {
       "title": "Column",
       "type": "object",
@@ -161,6 +265,10 @@
             "string"
           ],
           "description": "Target step the field should show the end date of"
+        },
+        "currentStep": {
+          "type": "boolean",
+          "description": "If true, display the current step in this field"
         }
       }
     },
@@ -192,23 +300,6 @@
         "Ascending",
         "Descending"
       ]
-    },
-    "BilingualString": {
-      "title": "BilingualString",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "en",
-        "nl"
-      ],
-      "properties": {
-        "en": {
-          "type": "string"
-        },
-        "nl": {
-          "type": "string"
-        }
-      }
     },
     "ScreenGrouping": {
       "title": "ScreenGrouping",

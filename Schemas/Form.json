@@ -176,9 +176,30 @@
             }
           ]
         },
+        "introduction": {
+          "description": "Localized introduction text at the start of the page.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
         "layout": {
           "description": "Layout of the page. Condensed will show the questions in a table",
           "$ref": "#/definitions/PageLayout"
+        },
+        "fields": {
+          "type": "array",
+          "description": "Legacy property names to include on the page (resolved to <see cref=\"P:UvA.Workflow.WorkflowModel.Page.PageElements\"/>).",
+          "items": {
+            "type": "string"
+          }
         },
         "elements": {
           "type": "array",

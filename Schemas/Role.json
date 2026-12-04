@@ -50,6 +50,10 @@
         "string"
       ],
       "description": "Email address used as a DTO override of all users with this role"
+    },
+    "assignable": {
+      "type": "boolean",
+      "description": "Whether users can be manually assigned this role in the UI."
     }
   },
   "definitions": {

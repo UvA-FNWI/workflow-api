@@ -3,6 +3,7 @@ using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Api.WorkflowDefinitions.Dtos;
 using UvA.Workflow.Events;
 using UvA.Workflow.Submissions;
+using UvA.Workflow.Users;
 using UvA.Workflow.Versioning;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -18,6 +19,7 @@ public class WorkflowInstanceDtoFactory(
     IStepVersionService stepVersionService,
     StepProgressResolver stepProgressResolver,
     WorkflowInstanceService workflowInstanceService,
+    FunctionAssignmentStaffResolver functionAssignmentStaffResolver,
     ILogger<WorkflowInstanceDtoFactory> logger,
     UndoService undoService)
 {
@@ -165,13 +167,14 @@ public class WorkflowInstanceDtoFactory(
             instance,
             workflowDefinition.EditableRelatedUsers.Select(r => r.Property),
             editActions);
-        var infoCards = visibleCards
-            .Where(card =>
-                card.Type != InfoCardType.Messages || permissions.Any(action => action.Type == RoleAction.ViewMessages))
-            .Select(card => CreateInfoCard(workflowDefinition, card, displayContext, canEditByProperty))
+        var infoCardCandidates = visibleCards.Where(card =>
+            card.Type != InfoCardType.Messages || permissions.Any(action => action.Type == RoleAction.ViewMessages));
+        var infoCards = (await Task.WhenAll(infoCardCandidates
+                .Select(card => CreateInfoCard(workflowDefinition, card, displayContext, canEditByProperty, ct))))
             .OfType<InfoCardDto>()
             .ToArray();
         var fields = CreateFields(workflowDefinition, displayContext);
+        var relatedScreens = GetRelatedScreens(instance, context);
         return new WorkflowInstanceDto(
             instance.Id,
             workflowDefinition.InstanceTitleTemplate?.Apply(displayContext),
@@ -190,10 +193,22 @@ public class WorkflowInstanceDtoFactory(
             canImpersonate,
             viewerRoles,
             infoCards,
+            relatedScreens,
             context.WorkflowStopped,
             stopMessage
         );
     }
+
+    private RelatedScreenDto[] GetRelatedScreens(WorkflowInstance instance, ObjectContext context)
+        => modelService.WorkflowDefinitions.Values
+            .SelectMany(definition => definition.Screens
+                .Where(screen => screen.Relation == instance.WorkflowDefinition &&
+                                 (screen.Condition == null || screen.Condition.IsMet(context)))
+                .Select(screen => new RelatedScreenDto(
+                    screen.WorkflowDefinition ?? definition.Name,
+                    screen.Name,
+                    screen.Title ?? definition.DisplayTitle)))
+            .ToArray();
 
     private static FieldDto[] CreateFields(WorkflowDefinition workflowDefinition, ObjectContext context)
     {
@@ -324,7 +339,8 @@ public class WorkflowInstanceDtoFactory(
             versionDtos,
             undoCandidate,
             displayedSubmissions,
-            isAvailable
+            isAvailable,
+            Group: SectionGroups.ResolveId(step.Group)
         );
     }
 
@@ -337,7 +353,8 @@ public class WorkflowInstanceDtoFactory(
             return new StepDto(step.Name, new BilingualString("Shared step", "Gedeelde stap"), null, null,
                 step.GetEndDate(instance, modelService.WorkflowDefinitions[instance.WorkflowDefinition], context),
                 null, null, null, StepResultsType.Normal, false, false,
-                ImportStatus: owner == null ? StepImportStatus.Unavailable : StepImportStatus.Restricted);
+                ImportStatus: owner == null ? StepImportStatus.Unavailable : StepImportStatus.Restricted,
+                Group: SectionGroups.ResolveId(step.Group));
 
         var source = owner!;
         var active = modelService.GetActiveSteps(source.Instance, source.Context).ToHashSet();
@@ -378,7 +395,8 @@ public class WorkflowInstanceDtoFactory(
             source.Step.ResultsType, expectsSubmission, hasSubmission,
             IsAvailable: true,
             ImportedFrom: new ImportedStepSourceDto(source.Instance.Id, source.Step.Name, users),
-            ImportStatus: StepImportStatus.Available);
+            ImportStatus: StepImportStatus.Available,
+            Group: SectionGroups.ResolveId(source.Step.Group));
     }
 
     private static DeadlineDto? GetDeadline(Step step, ObjectContext context, HashSet<string> activeSteps)
@@ -440,8 +458,8 @@ public class WorkflowInstanceDtoFactory(
         };
     }
 
-    private InfoCardDto? CreateInfoCard(WorkflowDefinition workflowDefinition, InfoCard card, ObjectContext context,
-        Dictionary<string, bool> canEditByProperty)
+    private async Task<InfoCardDto?> CreateInfoCard(WorkflowDefinition workflowDefinition, InfoCard card,
+        ObjectContext context, Dictionary<string, bool> canEditByProperty, CancellationToken ct)
     {
         var type = card.Type!.Value;
         if (type == InfoCardType.Messages)
@@ -467,20 +485,27 @@ public class WorkflowInstanceDtoFactory(
 
         if (type == InfoCardType.RelatedUsers)
         {
-            var groups = card.Groups
-                .Select(group => new RelatedUserGroupDto(
-                    group.Name,
-                    group.Title,
-                    group.Users.Select(relatedUser => CreateRelatedUser(
-                            workflowDefinition, relatedUser, group.AllowEditing, context, canEditByProperty))
-                        .Where(role => role.Users.Length > 0 || role.AllowsAssignment || role.CanEdit)
-                        .ToArray()))
-                .Where(group => group.UserRoles.Length > 0)
-                .ToArray();
+            var groups = new List<RelatedUserGroupDto>();
+            foreach (var group in card.Groups)
+            {
+                var roles = new List<RelatedUserRolesDto>();
+                foreach (var relatedUser in group.Users)
+                {
+                    var role = await CreateRelatedUser(
+                        workflowDefinition, relatedUser, group.AllowEditing, context, canEditByProperty, ct);
+                    if (role.Users.Length > 0 || role.AllowsAssignment || role.CanEdit)
+                        roles.Add(role);
+                }
+
+                if (roles.Count > 0)
+                    groups.Add(new RelatedUserGroupDto(group.Name, group.Title, roles.ToArray()));
+            }
+
             var items = CreateInfoCardItems(card, context);
-            return groups.Length == 0 && items.Length == 0
+            return groups.Count == 0 && items.Length == 0
                 ? null
-                : new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type, Groups: groups, Items: items);
+                : new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type, Groups: groups.ToArray(),
+                    Items: items);
         }
 
         if (type == InfoCardType.Links)
@@ -517,12 +542,22 @@ public class WorkflowInstanceDtoFactory(
             : new InfoCardFieldDto(field.DisplayTitle, value, field.GetHref(context), field.Icon);
     }
 
-    private static RelatedUserRolesDto CreateRelatedUser(WorkflowDefinition workflowDefinition,
+    private async Task<RelatedUserRolesDto> CreateRelatedUser(WorkflowDefinition workflowDefinition,
         RelatedUser relatedUser, bool allowEditing,
-        ObjectContext context, Dictionary<string, bool> canEditByProperty)
+        ObjectContext context, Dictionary<string, bool> canEditByProperty, CancellationToken ct)
     {
         var value = context.Get(relatedUser.Property);
         var users = value is InstanceUser user ? [user] : value as InstanceUser[] ?? [];
+        var fromAssignments = await functionAssignmentStaffResolver.ResolveAsync(relatedUser.Property, context, ct);
+        if (fromAssignments.Length > 0)
+        {
+            users = users
+                .Concat(fromAssignments)
+                .Where(u => u != null)
+                .DistinctBy(u => u.Id, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
         var genericEmail = workflowDefinition.Roles
             .GetOrDefault(relatedUser.PropertyDefinition?.Name ?? "")
             ?.GenericEmail;

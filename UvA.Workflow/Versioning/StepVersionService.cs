@@ -151,6 +151,8 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
             RecordSubmissions(log);
             if (restartedStep != null)
                 FreezeVersionsInRestartScope(restartedStep, date);
+            else if (log.Operation is EventLogOperation.Create or EventLogOperation.Update)
+                FreezeConfiguredStepVersions(log.EventId, date);
             ScheduleConditionDates(snapshot, date);
             StartVersionsForReachedSteps(snapshot);
             UpdateCurrentVersions(snapshot, date);
@@ -191,6 +193,21 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
             foreach (var stepHistory in _histories.Values.Where(stepHistory =>
                          stepHistory.Step != restartedStep && IsWithin(restartedStep, stepHistory.Step)))
                 stepHistory.RemoveSubmissionsFrom(restartedStep);
+        }
+
+        /// <summary>
+        /// Freezes explicitly configured steps when an event is recorded, without a rejection/reset scope.
+        /// </summary>
+        private void FreezeConfiguredStepVersions(string eventId, DateTime date)
+        {
+            foreach (var step in rules.GetStepVersionFreezeTargets(eventId))
+            {
+                if (!_histories.TryGetValue(step.Name, out var stepHistory))
+                    continue;
+                stepHistory.FreezeCurrentVersionOnRestart(date);
+                // Parallel assurance tracks stay available after release; open the next attempt immediately.
+                stepHistory.StartVersionWhenReached();
+            }
         }
 
         /// <summary>
@@ -369,6 +386,7 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
     {
         private readonly WorkflowDefinition _definition;
         private readonly Dictionary<string, Step> _restartStepsByEvent;
+        private readonly Dictionary<string, Step[]> _freezeStepsByEvent;
         private readonly List<Step> _stepOrder;
         public Step[] VersionedSteps { get; }
 
@@ -378,10 +396,26 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
             var restartStepsByEvent = FindRestartSteps(definition);
             _stepOrder = definition.Steps.SelectMany(Subtree).ToList();
             VersionedSteps = definition.AllSteps.Where(step =>
-                step.ParentStep == null || restartStepsByEvent.Values.Contains(step)).ToArray();
+                    step.ParentStep == null ||
+                    restartStepsByEvent.Values.Contains(step) ||
+                    step.ParentStep.HierarchyMode == StepHierarchyMode.Parallel)
+                .ToArray();
             _restartStepsByEvent = restartStepsByEvent
                 .Where(pair => TargetsEarlierWork(pair.Key, pair.Value)).ToDictionary();
+            _freezeStepsByEvent = definition.Events
+                .Where(ev => ev.FreezesStepVersions is { Count: > 0 })
+                .ToDictionary(ev => ev.Name, ev => ev.FreezesStepVersions!.Select(name =>
+                {
+                    var step = definition.AllSteps.Get(name);
+                    if (step == null)
+                        throw new StepVersionHistoryUnavailableException(
+                            $"Event '{ev.Name}' freezes unknown step '{name}'.");
+                    return step;
+                }).ToArray());
         }
+
+        public IEnumerable<Step> GetStepVersionFreezeTargets(string eventId)
+            => _freezeStepsByEvent.GetValueOrDefault(eventId) ?? [];
 
         /// <summary>
         /// Returns the enclosing step to restart when this event actually invalidates earlier work in a suppression cycle.

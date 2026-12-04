@@ -192,7 +192,7 @@ public class LinkedStepAssessmentTests
             FormSubmissionState.Resolve(setup.Core.Student, form, setup.Core.Model.WorkflowDefinitions["Individual"]),
             form, form.Name);
         var submissions = new SubmissionService(setup.Core.Model, setup.Instances,
-            Mock.Of<IInstanceJournalService>(), null!, null!);
+            Mock.Of<IInstanceJournalService>(), null!, null!, UnitTestsHelpers.CreateMessageThreadCountEnricher());
 
         var result = await submissions.SubmitSubmission(context, new User(), default);
 
@@ -346,7 +346,7 @@ internal sealed class LinkedStepAssessmentSetup
         Resolver = new WorkflowStateResolver(Core.Repository.Object, Core.Model, enricher);
         var rights = new RightsService(Core.Model, users.Object, Core.Repository.Object, Resolver);
         Instances = new InstanceService(Core.Repository.Object, Core.Model, users.Object, rights,
-            null!, enricher, Resolver);
+            null!, enricher, Resolver, UnitTestsHelpers.CreateMessageThreadCountEnricher());
         Controller = new AssessmentsController(workflows, users.Object, Core.Repository.Object, Assessments,
             Instances, new AssessmentDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config),
                 Core.Model, Assessments, Instances), rights);

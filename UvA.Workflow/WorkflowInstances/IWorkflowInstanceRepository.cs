@@ -40,6 +40,9 @@ public interface IWorkflowInstanceRepository
     Task<List<Dictionary<string, BsonValue>>> GetAllByParentId(string parentId,
         Dictionary<string, string> projection, CancellationToken ct);
 
+    Task<List<Dictionary<string, BsonValue>>> GetAllByParentId(string parentId, string workflowDefinition,
+        Dictionary<string, string> projection, CancellationToken ct);
+
     Task<List<Dictionary<string, BsonValue>>> GetAllById(string[] ids, Dictionary<string, string> projection,
         CancellationToken ct);
 

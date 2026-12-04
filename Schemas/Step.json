@@ -11,6 +11,13 @@
       "type": "string",
       "description": "Internal name of the step"
     },
+    "group": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "Dossier / PDF section id; defaults to <see cref=\"F:UvA.Workflow.WorkflowModel.SectionGroups.DefaultId\"/> when omitted."
+    },
     "import": {
       "oneOf": [
         {
@@ -41,6 +48,16 @@
       "description": "The progress information about the step",
       "items": {
         "$ref": "#/definitions/ProgressInformation"
+      }
+    },
+    "headerStatus": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "YAML shorthand for <see cref=\"P:UvA.Workflow.WorkflowModel.Step.Progress\"/> rows that only define a header pill.\n            Normalized into <see cref=\"P:UvA.Workflow.WorkflowModel.Step.Progress\"/> during model preprocessing.",
+      "items": {
+        "$ref": "#/definitions/StepHeaderStatusEntry"
       }
     },
     "resultsType": {
@@ -304,6 +321,50 @@
         "Success",
         "Error"
       ]
+    },
+    "StepHeaderStatusEntry": {
+      "title": "StepHeaderStatusEntry",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/StepHeaderPillType"
+        },
+        "label": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "event": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "description": "Shorthand for a condition that applies when a single event is active.\n            For arbitrary logic use <see cref=\"P:UvA.Workflow.WorkflowModel.Conditions.ConditionalOption.Condition\"/> instead."
+        },
+        "condition": {
+          "description": "Condition that determines whether this configuration applies. Takes precedence over\n            <see cref=\"P:UvA.Workflow.WorkflowModel.Conditions.ConditionalOption.Event\"/> when set. Omit both properties for an unconditional configuration.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
+            }
+          ]
+        }
+      }
     },
     "StepResultsType": {
       "type": "string",
@@ -1086,6 +1147,16 @@
         "resetParentStep": {
           "type": "boolean",
           "description": "When declared on a step event, restarts the sequential parent of the declaring step; the suppression rules are generated from the effective hierarchy (see docs/reset-parent-step.md)."
+        },
+        "freezesStepVersions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Step names whose open version is frozen when this event is recorded. Used to snapshot parallel assurance tracks on document release.",
+          "items": {
+            "type": "string"
+          }
         }
       }
     }

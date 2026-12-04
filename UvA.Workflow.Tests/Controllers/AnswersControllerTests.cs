@@ -47,6 +47,7 @@ public class AnswersControllerTests : ControllerTestsBase
                 new StepVersionService(_modelService),
                 new StepProgressResolver(_modelService),
                 _workflowInstanceService,
+                new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
                 _loggerFactory.CreateLogger<WorkflowInstanceDtoFactory>(),
                 _undoService);
 

@@ -499,7 +499,8 @@ public class StepHeaderStatusTests
             rightsService,
             mailBuilder,
             new WorkflowContextEnricher(repository.Object, modelService, assessmentService.Object),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
 
         var artifactTokenService = new ArtifactTokenService(UnitTestsHelpers.TestS3Config);
         var submissionDtoFactory =
@@ -530,6 +531,7 @@ public class StepHeaderStatusTests
             new StepVersionService(modelService),
             new StepProgressResolver(modelService),
             workflowInstanceService,
+            new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
             NullLogger<WorkflowInstanceDtoFactory>.Instance,
             new UndoService(Mock.Of<IInstanceEventRepository>(), Mock.Of<IJobRepository>(),
                 repository.Object, instanceService, rightsService, modelService)

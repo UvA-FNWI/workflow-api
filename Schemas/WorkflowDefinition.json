@@ -59,6 +59,17 @@
       ],
       "description": "Integer indicating the tab order in the instance page"
     },
+    "icon": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Optional icon for overview list entries (hub navigation).",
+          "$ref": "#/definitions/Icon"
+        }
+      ]
+    },
     "isAlwaysVisible": {
       "type": "boolean",
       "description": "Always show this entity type to the user, even if the user has no rights"
@@ -190,6 +201,29 @@
         }
       }
     },
+    "Icon": {
+      "title": "Icon",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "color": {
+          "$ref": "#/definitions/StatusColor"
+        }
+      }
+    },
+    "StatusColor": {
+      "type": "string",
+      "enum": [
+        "Red",
+        "Green"
+      ]
+    },
     "EventDefinition": {
       "title": "EventDefinition",
       "type": "object",
@@ -229,6 +263,16 @@
         "resetParentStep": {
           "type": "boolean",
           "description": "When declared on a step event, restarts the sequential parent of the declaring step; the suppression rules are generated from the effective hierarchy (see docs/reset-parent-step.md)."
+        },
+        "freezesStepVersions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Step names whose open version is frozen when this event is recorded. Used to snapshot parallel assurance tracks on document release.",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -942,6 +986,10 @@
             "string"
           ],
           "description": "Target step the field should show the end date of"
+        },
+        "currentStep": {
+          "type": "boolean",
+          "description": "If true, display the current step in this field"
         }
       }
     },
@@ -1636,6 +1684,10 @@
             "string"
           ],
           "description": "Target step the field should show the end date of"
+        },
+        "currentStep": {
+          "type": "boolean",
+          "description": "If true, display the current step in this field"
         }
       }
     },

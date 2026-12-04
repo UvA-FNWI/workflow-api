@@ -40,7 +40,8 @@ public class EffectServiceMailLoggingTests
         var instanceService = new InstanceService(instanceRepository.Object, _modelService, userService.Object,
             rightsService, mailBuilder,
             new WorkflowContextEnricher(instanceRepository.Object, _modelService, assessmentService.Object),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(_modelService, instanceRepository.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(_modelService, instanceRepository.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
 
         _effectService = new EffectService(
             instanceService,

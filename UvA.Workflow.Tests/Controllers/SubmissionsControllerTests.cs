@@ -37,7 +37,8 @@ public class SubmissionsControllerTests : ControllerTestsBase
     {
         _submissionService =
             new SubmissionService(_modelService, _instanceService,
-                _instanceJournalServiceMock.Object, _jobService, _effectService);
+                _instanceJournalServiceMock.Object, _jobService, _effectService,
+                UnitTestsHelpers.CreateMessageThreadCountEnricher());
         _submissionDtoFactory =
             new SubmissionDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config), _modelService,
                 _instanceService, _rightsService);
@@ -50,6 +51,7 @@ public class SubmissionsControllerTests : ControllerTestsBase
                 new StepVersionService(_modelService),
                 new StepProgressResolver(_modelService),
                 _workflowInstanceService,
+                new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
                 _loggerFactory.CreateLogger<WorkflowInstanceDtoFactory>(),
                 _undoService);
         _answerService = new AnswerService(

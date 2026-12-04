@@ -8,10 +8,11 @@ public record WorkflowDefinitionDto(
     BilingualString TitlePlural,
     BilingualString? Description,
     int? Index,
+    Icon? Icon,
     bool IsAlwaysVisible,
     string? InheritsFrom,
     bool IsEmbedded,
-    string[] Screens,
+    ScreenSummaryDto[] Screens,
     bool CanCreateInstance,
     bool IsPropertyOnly,
     bool MessagesEnabled,
@@ -19,18 +20,23 @@ public record WorkflowDefinitionDto(
 )
 {
     public static WorkflowDefinitionDto Create(WorkflowDefinition workflowDefinition,
-        bool canCreateInstance = false)
+        bool canCreateInstance = false,
+        Func<Screen, bool>? screenFilter = null)
     {
+        var screens = screenFilter == null
+            ? workflowDefinition.Screens
+            : workflowDefinition.Screens.Where(screenFilter);
         return new WorkflowDefinitionDto(
             workflowDefinition.Name,
             workflowDefinition.Title,
             workflowDefinition.TitlePlural,
             workflowDefinition.Description,
             workflowDefinition.Index,
+            workflowDefinition.Icon,
             workflowDefinition.IsAlwaysVisible,
             workflowDefinition.InheritsFrom,
             workflowDefinition.IsEmbedded,
-            workflowDefinition.Screens.Select(s => s.Name).ToArray(),
+            screens.Select(ScreenSummaryDto.Create).ToArray(),
             canCreateInstance,
             workflowDefinition.Steps.Count == 0,
             workflowDefinition.MessagesEnabled,
@@ -39,4 +45,8 @@ public record WorkflowDefinitionDto(
                 : null
         );
     }
+
+    /// <summary>Hub / landing: omit parent-scoped related screens (<see cref="Screen.Relation"/>).</summary>
+    public static WorkflowDefinitionDto CreateForAccessibleOverview(WorkflowDefinition workflowDefinition) =>
+        Create(workflowDefinition, screenFilter: static screen => string.IsNullOrEmpty(screen.Relation));
 }

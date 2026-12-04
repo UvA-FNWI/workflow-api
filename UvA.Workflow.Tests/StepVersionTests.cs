@@ -297,6 +297,30 @@ public class StepVersionTests
     }
 
     [Fact]
+    public void ParallelChildStepsFreezeConfiguredVersionsOnRelease()
+    {
+        var (model, instance, history) = ResetHistory("ProposalSubmitted", "DraftSubmitted", "DocumentReleased");
+        var definition = model.WorkflowDefinitions["Reset"];
+        definition.AllSteps.Single(step => step.Name == "Writing").HierarchyMode = StepHierarchyMode.Parallel;
+        definition.Events.Add(new EventDefinition
+        {
+            Name = "DocumentReleased",
+            FreezesStepVersions = ["Draft", "Review"]
+        });
+        foreach (var ev in definition.Events)
+            ev.Suppresses = [];
+
+        var versions = new StepVersionService(model).GetStepVersions(instance, history);
+        var draft = versions["Draft"];
+        Assert.Equal(2, draft.Current!.VersionNumber);
+        Assert.Empty(draft.Current.Submissions);
+        var frozenDraft = Assert.Single(draft.History);
+        Assert.Equal(1, frozenDraft.VersionNumber);
+        Assert.Equal(["Draft"], frozenDraft.Submissions.Select(member => member.FormName));
+        Assert.Equal(2, versions["Review"].Current!.VersionNumber);
+    }
+
+    [Fact]
     public void RemovingSuppressionRestoresTheSubmissionWithinTheSameAttempt()
     {
         var (model, instance, history) = ResetHistory("ProposalSubmitted", "DraftSubmitted", "Pause", "Pause");

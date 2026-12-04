@@ -2,6 +2,8 @@ using UvA.Workflow.Events;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.Jobs;
 using UvA.Workflow.Journaling;
+using UvA.Workflow.Messages;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
 
@@ -28,13 +30,32 @@ public class SubmissionService(
     InstanceService instanceService,
     IInstanceJournalService instanceJournalService,
     JobService jobService,
-    EffectService effectService
+    EffectService effectService,
+    MessageThreadCountEnricher messageThreadCountEnricher,
+    IFunctionAssignmentPolicy? functionAssignmentPolicy = null
 )
 {
+    public const string DocumentReleaseFormName = "DocumentRelease";
+
     public async Task<SubmissionResult> SubmitSubmission(SubmissionContext context, User user, CancellationToken ct)
     {
         var (instance, submissionState, form, submissionId) = context;
         var workflowDef = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+
+        if (form.Name == DocumentReleaseFormName)
+        {
+            var openThreads = await messageThreadCountEnricher.CountOpenThreadsAsync(instance.Id, ct);
+            if (openThreads > 0)
+            {
+                return new SubmissionResult(false,
+                [
+                    new InvalidQuestion("",
+                        new BilingualString(
+                            $"Close all open discussion threads before release ({openThreads} still open).",
+                            $"Sluit alle open discussiedraden vóór vrijgave ({openThreads} nog open)."))
+                ], submissionState);
+            }
+        }
 
         // Check if already submitted
         if (submissionState.IsSubmitted && !form.Repeatable)
@@ -76,6 +97,18 @@ public class SubmissionService(
             return new SubmissionResult(false, validationErrors, submissionState);
         }
 
+        var previous = FunctionAssignmentNames.IsFunctionAssignment(instance.WorkflowDefinition)
+            ? FunctionAssignmentParser.Parse(instance)
+            : null;
+
+        if (functionAssignmentPolicy != null &&
+            FunctionAssignmentNames.IsFunctionAssignment(instance.WorkflowDefinition))
+        {
+            instance.Properties[FunctionAssignmentNames.Status] = FunctionAssignmentNames.Active;
+            await functionAssignmentPolicy.ValidateAsync(instance, requireCompleteScope: true, ct);
+            await instanceService.SaveValue(instance, null, FunctionAssignmentNames.Status, ct);
+        }
+
         var operation = OperationMetadata.CreateForSubmission(form, workflowDef);
 
         if (form.EmitFormSubmitEvent)
@@ -95,6 +128,11 @@ public class SubmissionService(
         // Save the updated instance
         await instanceService.UpdateCurrentStep(instance, ct);
         await instanceJournalService.IncrementVersion(instance.Id, ct);
+
+        if (functionAssignmentPolicy != null &&
+            FunctionAssignmentNames.IsFunctionAssignment(instance.WorkflowDefinition))
+            await functionAssignmentPolicy.AfterSaveAsync(instance, previous, ct);
+
         return new SubmissionResult(true, [], finalSubmissionState, result);
     }
 

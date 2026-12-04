@@ -1,4 +1,5 @@
 using System.Text.Json;
+using UvA.Workflow.Messages;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.WorkflowModel;
@@ -14,7 +15,8 @@ public partial class InstanceService(
     RightsService rightsService,
     MailBuilder mailBuilder,
     WorkflowContextEnricher contextEnricher,
-    WorkflowStateResolver stateResolver
+    WorkflowStateResolver stateResolver,
+    MessageThreadCountEnricher messageThreadCountEnricher
 )
 {
     public async Task<Dictionary<string, JsonElement?>> GetPropertyValues(WorkflowInstance instance,
@@ -329,7 +331,6 @@ public partial class InstanceService(
         var submissions = forms
             .Values
             .Distinct()
-            .Where(form => !form.Repeatable)
             .Select(form => new
             {
                 Form = form,

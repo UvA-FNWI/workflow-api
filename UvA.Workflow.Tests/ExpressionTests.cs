@@ -25,6 +25,20 @@ public class ExpressionTests
         => Assert.Throws<ArgumentException>(() => ExpressionParser.Parse("template(\"Unclosed)"));
 
     [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(2, 3, 5)]
+    public void Add_SumsInts(int left, int right, int expected)
+    {
+        var exp = ExpressionParser.Parse("add(Left, Right)");
+        var context = new ObjectContext(new Dictionary<Lookup, object?>
+        {
+            ["Left"] = left,
+            ["Right"] = right
+        });
+        Assert.Equal(expected, exp.Execute(context));
+    }
+
+    [Theory]
     [InlineData(null, 0)]
     [InlineData(new string[0], 0)]
     [InlineData(new[] { "a", "b" }, 2)]
@@ -617,5 +631,25 @@ public class ExpressionTests
         Assert.Equal(date, res.Value.DateTime);
         Assert.Equal(kind == DateTimeKind.Utc ? TimeSpan.Zero : TimeZoneInfo.Local.GetUtcOffset(date),
             res.Value.Offset);
+    }
+
+    [Fact]
+    public void Parse_DocumentVersionLabelExpression()
+    {
+        var exp = ExpressionParser.Parse(
+            "if(coalesce(DocumentReleasedMajor,0)==0,template(\"0.{{ coalesce(DocumentWorkingMinor,1) }}\"),template(\"{{ DocumentReleasedMajor }}.{{ if(coalesce(DocumentWorkingMinor,0)==0,0,DocumentWorkingMinor) }}\"))");
+        exp.Validate();
+        var context = new ObjectContext(new Dictionary<Lookup, object?>
+        {
+            ["DocumentReleasedMajor"] = 0,
+            ["DocumentWorkingMinor"] = 3
+        });
+        Assert.Equal("0.3", exp.Execute(context));
+        context = new ObjectContext(new Dictionary<Lookup, object?>
+        {
+            ["DocumentReleasedMajor"] = 2,
+            ["DocumentWorkingMinor"] = 0
+        });
+        Assert.Equal("2.0", exp.Execute(context));
     }
 }

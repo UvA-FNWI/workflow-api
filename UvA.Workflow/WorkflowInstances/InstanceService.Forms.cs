@@ -1,3 +1,4 @@
+using UvA.Workflow.Messages;
 using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.WorkflowInstances;
@@ -11,9 +12,9 @@ public partial class InstanceService
         var context = modelService.WorkflowDefinitions[instance.WorkflowDefinition].HasImportedSteps
             ? await stateResolver.Resolve(instance, ct)
             : modelService.CreateContext(instance);
-        await Enrich(modelService.WorkflowDefinitions[instance.WorkflowDefinition], [context],
-            GetFormLookups(form, questions), ct, replaceStep: false);
-        return context;
+        var definition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        await Enrich(definition, [context], GetFormLookups(form, questions), ct, replaceStep: false);
+        return await messageThreadCountEnricher.EnrichAsync(definition, instance, context, ct);
     }
 
     public static IEnumerable<Lookup> GetFormLookups(Form form, IEnumerable<PropertyDefinition>? questions = null)

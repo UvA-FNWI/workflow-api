@@ -6,10 +6,16 @@ public static class ConditionExtensions
     {
         public bool IsMet(ObjectContext context)
         {
-            context.EnsureInputsAvailable(condition?.Properties ?? []);
-            return condition?.Not == true
+            if (condition == null)
+                return true;
+
+            context.EnsureInputsAvailable(condition.Properties);
+            if (condition.Part == null)
+                return false;
+
+            return condition.Not
                 ? !condition.Part.IsMet(context)
-                : condition?.Part.IsMet(context) != false;
+                : condition.Part.IsMet(context);
         }
 
         /// <summary>
@@ -26,6 +32,7 @@ public static class ConditionExtensions
             {
                 EventCondition eventCond => [eventCond.Id],
                 CompositeCondition composite => composite.SelectMany(c => c.GetAllEventIds()),
+                ExistsCondition exists => exists.Where.GetAllEventIds(),
                 _ => []
             };
         }

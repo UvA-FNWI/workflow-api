@@ -1,6 +1,7 @@
 using MongoDB.Bson;
 using Moq;
 using UvA.Workflow.Infrastructure;
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Tools;
 using UvA.Workflow.WorkflowInstances;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -125,7 +126,8 @@ public class ContextLoadingTests
             It.IsAny<Dictionary<string, string>>(), default)).ReturnsAsync([]);
         var service = new InstanceService(repository.Object, model, null!, null!, null!,
             new WorkflowContextEnricher(repository.Object, model, null!),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var instance = new WorkflowInstance
         {
             WorkflowDefinition = "Project", Properties = new() { ["Target"] = "missing" }, Events = []
@@ -157,7 +159,8 @@ public class ContextLoadingTests
             .ReturnsAsync([new() { ["_id"] = "target", ["Name"] = "Organisation name" }]);
         var service = new InstanceService(repository.Object, model, null!, null!, null!,
             new WorkflowContextEnricher(repository.Object, model, null!),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         return (model, repository, service);
     }
 }

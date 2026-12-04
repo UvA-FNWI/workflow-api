@@ -125,7 +125,8 @@ public abstract class ControllerTestsBase
                 mailBuilder,
                 new WorkflowContextEnricher(_workflowInstanceRepoMock.Object, _modelService, _assessmentService),
                 UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(_modelService,
-                    _workflowInstanceRepoMock.Object));
+                    _workflowInstanceRepoMock.Object),
+                UnitTestsHelpers.CreateMessageThreadCountEnricher());
 
         _eventService =
             new InstanceEventService(_eventRepoMock.Object, _instanceJournalServiceMock.Object, _instanceService);
