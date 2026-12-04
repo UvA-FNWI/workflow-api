@@ -26,6 +26,7 @@ public static class ConditionExtensions
             {
                 EventCondition eventCond => [eventCond.Id],
                 CompositeCondition composite => composite.SelectMany(c => c.GetAllEventIds()),
+                ExistsCondition exists => exists.Where.GetAllEventIds(),
                 _ => []
             };
         }
