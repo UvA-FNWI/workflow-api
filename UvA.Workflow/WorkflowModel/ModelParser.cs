@@ -861,10 +861,15 @@ public partial class ModelParser
         if (condition == null) return;
         if (condition.Name is not null)
         {
-            condition.NamedCondition = NamedConditions.FirstOrDefault(c => c.Name == condition.Name);
-            if (condition.NamedCondition == null)
+            var named = NamedConditions.FirstOrDefault(c => c.Name == condition.Name);
+            if (named == null)
                 throw new Exception($"Condition {condition.Name} not found");
-            PreProcess(condition.NamedCondition, workflowDefinition);
+            if (!ReferenceEquals(condition, named))
+            {
+                condition.NamedCondition = named;
+                PreProcess(named, workflowDefinition);
+                return;
+            }
         }
 
         if (condition.Exists != null)
