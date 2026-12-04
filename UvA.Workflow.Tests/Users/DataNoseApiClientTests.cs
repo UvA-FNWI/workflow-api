@@ -51,14 +51,15 @@ public class DataNoseApiClientTests
 
     [Theory]
     [InlineData(true, false, new[] { "emp1" })]
-    [InlineData(false, true, new[] { "0000123" })]
-    [InlineData(true, true, new[] { "emp1", "0000123" })]
+    [InlineData(false, true, new[] { "0000123", "0000456" })]
+    [InlineData(true, true, new[] { "emp1", "0000123", "0000456" })]
     public async Task SearchPeople_MapsOnlyRequestedLoginIdentities(bool includeEmployees, bool includeStudents,
         string[] expected)
     {
         const string json = """
                             [
                               {"employeeUvAnetID":"emp1","studentID":"123","isActiveEmployee":true,"isActiveStudent":true,"email":"dual@uva.nl","fullName":"Dual Identity"},
+                              {"studentID":"456","isActiveEmployee":true,"isActiveStudent":true,"email":"student@uva.nl","fullName":"Missing Employee ID"},
                               {"studentID":null,"isActiveStudent":true,"email":"no-sis-id@uva.nl","fullName":"No SIS ID"}
                             ]
                             """;

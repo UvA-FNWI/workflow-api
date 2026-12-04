@@ -557,7 +557,7 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_PreservesExternalFlag()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("external-123",
                     "External User",
@@ -583,7 +583,7 @@ public class UsersControllerTests : ControllerTestsBase
         var organization = Organization.Create("FNWI");
         // The organisation is now sourced upstream (the DataNose search source); the controller
         // must surface whatever the search returns without modifying it.
-        _userServiceMock.Setup(s => s.FindUsers("internal", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("internal", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("internal-123",
                     "Internal User",
@@ -606,7 +606,7 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_DoesNotInventOrganizationWhenSearchReturnsNone()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("external-123",
                     "External User",
@@ -624,22 +624,24 @@ public class UsersControllerTests : ControllerTestsBase
         Assert.True(user.IsExternal);
     }
 
-    [Fact]
-    public async Task Users_Find_DefaultsToIncludingExternalUsers()
+    [Theory]
+    [InlineData("Student")]
+    [InlineData("Impersonator")]
+    public async Task Users_Find_DefaultsToEmployeesAndExternalUsers(string role)
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([]);
-        var controller = BuildControllerWithRoles(["Student"]);
+        var controller = BuildControllerWithRoles([role]);
 
         await controller.Find("external", ct: _ct);
 
-        _userServiceMock.Verify(s => s.FindUsers("external", true, null, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct), Times.Once);
     }
 
     [Fact]
     public async Task Users_Find_CanExcludeExternalUsers()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", false, null, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", false, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("internal-123",
                     "Internal User",
@@ -653,7 +655,40 @@ public class UsersControllerTests : ControllerTestsBase
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
         Assert.False(user.IsExternal);
-        _userServiceMock.Verify(s => s.FindUsers("external", false, null, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUsers("external", false, new UserSearchScope(true, false), _ct), Times.Once);
+    }
+
+    [Fact]
+    public async Task Users_Find_FallsBackToEmployeesWithoutImpersonationPermission()
+    {
+        var controller = BuildControllerWithRoles(["Student"]);
+        var scope = new UserSearchScope(IncludeEmployees: true, IncludeStudents: false);
+        _userServiceMock.Setup(s => s.FindUsers("employee", true, scope, _ct))
+            .ReturnsAsync([new UserSearchResult("employee-123", "Employee", "employee@example.org", "datanose")]);
+
+        var result = await controller.Find("employee", includeStudents: true, ct: _ct);
+
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
+        Assert.Equal("employee-123", user.UserName);
+        _userServiceMock.Verify(s => s.FindUsers("employee", true, scope, _ct), Times.Once);
+    }
+
+    [Fact]
+    public async Task Users_Find_CanSearchStudentsWithImpersonationPermission()
+    {
+        var controller = BuildControllerWithRoles(["Impersonator"]);
+        var scope = new UserSearchScope(IncludeEmployees: false, IncludeStudents: true);
+        _userServiceMock.Setup(s => s.FindUsers("student", false, scope, _ct))
+            .ReturnsAsync([new UserSearchResult("0123456", "Student", "student@example.org", "datanose")]);
+
+        var result = await controller.Find("student", includeExternalUsers: false, includeEmployees: false,
+            includeStudents: true, ct: _ct);
+
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
+        Assert.Equal("0123456", user.UserName);
+        _userServiceMock.Verify(s => s.FindUsers("student", false, scope, _ct), Times.Once);
     }
 
     private UsersController BuildControllerWithRoles(
