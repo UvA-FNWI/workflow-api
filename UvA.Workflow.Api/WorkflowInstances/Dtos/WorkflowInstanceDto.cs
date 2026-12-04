@@ -112,6 +112,7 @@ public record ActionDto(
     string? UserId = null,
     MailMessage? Mail = null,
     string? Property = null,
+    string? TargetWorkflowDefinition = null,
     string[] Steps = null!,
     ActionIntent Intent = ActionIntent.Primary,
     FormLayout? FormLayout = null,
@@ -129,8 +130,8 @@ public record ActionDto(
             RoleAction.CreateRelatedInstance => new(
                 ActionType.CreateInstance,
                 action.Action.Label ?? Add(action.WorkflowDefinition?.DisplayTitle ?? "form"),
-                Name: action.Action.Property,
-                Property: action.Action.Property
+                Property: action.Action.Property,
+                TargetWorkflowDefinition: action.WorkflowDefinition?.Name
             ),
             RoleAction.Execute => new(
                 ActionType.Execute,
