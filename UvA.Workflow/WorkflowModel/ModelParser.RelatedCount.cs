@@ -51,7 +51,7 @@ public partial class ModelParser
         if (condition == null)
             return;
 
-        if (condition.Name != null && condition.NamedCondition != null)
+        if (condition.NamedCondition != null && !ReferenceEquals(condition, condition.NamedCondition))
             BindCondition(evaluationContext, condition.NamedCondition);
 
         if (condition.Value != null)
