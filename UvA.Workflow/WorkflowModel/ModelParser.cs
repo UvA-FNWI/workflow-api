@@ -864,7 +864,7 @@ public partial class ModelParser
                 throw new Exception($"Condition {condition.Name} not found");
         }
 
-        condition.Logical?.Children.ForEach(PreProcess);
+        condition.Composite?.ForEach(PreProcess);
     }
 
     private void PreProcess(Choice choice)

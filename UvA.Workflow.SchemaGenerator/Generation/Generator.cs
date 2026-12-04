@@ -3,6 +3,7 @@ using System.Reflection;
 using NJsonSchema;
 using NJsonSchema.References;
 using UvA.Workflow.WorkflowModel;
+using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Serialization;
 
 namespace UvA.Workflow.SchemaGenerator.Generation;
@@ -212,6 +213,11 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
                 new JsonSchema { Type = JsonObjectType.String },
                 new JsonSchema { Type = JsonObjectType.Array, Item = GetReference(typeof(string)) }
             ),
+            _ when typeof(CompositeCondition).IsAssignableFrom(targetType) => new JsonSchemaProperty
+            {
+                Type = JsonObjectType.Array,
+                Item = CreateOneOf(new JsonSchema { Type = JsonObjectType.String }, CreateReference(typeof(Condition)))
+            },
             { IsArray: true } or { Name: "List`1" } => new JsonSchemaProperty
             {
                 Type = JsonObjectType.Array,
