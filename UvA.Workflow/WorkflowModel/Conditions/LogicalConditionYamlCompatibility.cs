@@ -1,9 +1,5 @@
 using YamlDotNet.RepresentationModel;
-
-<<<<<<< HEAD
 using YamlScalar = YamlDotNet.RepresentationModel.YamlScalarNode;
-    =======
->>>>>>> feat / DN - xxxx - ibp - api - integration
 
 namespace UvA.Workflow.WorkflowModel.Conditions;
 
@@ -46,7 +42,6 @@ internal static class LogicalConditionYamlCompatibility
 
     private static void ReplaceLogicalWrapper(YamlMappingNode map)
     {
-        <<<<<<< HEAD
         var logicalKey = map.Children.Keys.OfType<YamlScalar>().FirstOrDefault(key => key.Value == "logical");
         if (logicalKey == null || map.Children[logicalKey] is not YamlMappingNode logical)
             return;
@@ -57,26 +52,10 @@ internal static class LogicalConditionYamlCompatibility
             return;
 
         var op = ((YamlScalar)logical.Children[operatorKey]).Value;
-            ====== =
-        var logicalKey = map.Children.Keys.OfType<Scalar>().FirstOrDefault(key => key.Value == "logical");
-        if (logicalKey == null || map.Children[logicalKey] is not YamlMappingNode logical)
-            return;
-
-        var operatorKey = logical.Children.Keys.OfType<Scalar>().FirstOrDefault(key => key.Value == "operator");
-        var childrenKey = logical.Children.Keys.OfType<Scalar>().FirstOrDefault(key => key.Value == "children");
-        if (operatorKey == null || childrenKey == null)
-            return;
-
-        var op = ((Scalar)logical.Children[operatorKey]).Value;
-            >>>>>>> feat / DN - xxxx - ibp - api - integration
         var targetKey = op.Equals("And", StringComparison.OrdinalIgnoreCase) ? "and" : "or";
         var children = logical.Children[childrenKey];
 
         map.Children.Remove(logicalKey);
-            <<<<<<< HEAD
         map.Children.Add(new YamlScalar(targetKey), children);
-            ====== =
-        map.Children.Add(new Scalar(targetKey), children);
-            >>>>>>> feat / DN - xxxx - ibp - api - integration
     }
 }
