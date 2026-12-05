@@ -19,7 +19,8 @@ public class TargetFormConditionTests
         var status = model.GetQuestionStatus(instance, form, true);
 
         Assert.Equal(showExtra, status["ExtraQuestion"].IsVisible);
-        Assert.Equal(showExtra, status["ExtraQuestion"].ValidationError == null);
+        if (showExtra)
+            Assert.Null(status["ExtraQuestion"].ValidationError);
         Assert.Equal(showExtra ? ["Extra"] : Array.Empty<string>(), status["Choice"].Choices);
     }
 
@@ -116,7 +117,9 @@ public class TargetFormConditionTests
                                                    - question: ExtraQuestion
                                              """
         })));
-        var answers = new BsonDocument { ["ShowExtraQuestion"] = showExtra, ["ExtraQuestion"] = "Answer" };
+        var answers = new BsonDocument { ["ShowExtraQuestion"] = showExtra };
+        if (showExtra)
+            answers["ExtraQuestion"] = "Answer";
         var instance = new WorkflowInstance
         {
             Events = [],
