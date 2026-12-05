@@ -139,6 +139,7 @@ public class ScreenDataService(
                     ColumnType.CurrentStep => StepProgressResolver.ResolveProgress(rowDefinition, context.CurrentStep,
                         context, viewableSources: viewableSources),
                     ColumnType.RelatedUsers => GetRelatedUsersScreen(definition, context),
+                    ColumnType.WorkflowType => rowDefinition.DisplayTitle,
                     _ => column.GetValue(context)
                 };
                 processedValues[columnId] = value;
