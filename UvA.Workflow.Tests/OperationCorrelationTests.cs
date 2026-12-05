@@ -92,7 +92,7 @@ public class OperationCorrelationTests : ControllerTestsBase
         var service = new SubmissionService(_modelService, _instanceService,
             _instanceJournalServiceMock.Object, jobService, effectService,
             UnitTestsHelpers.CreateMessageThreadCountEnricher(),
-            Mock.Of<DocumentVersionRegisterService>());
+            UnitTestsHelpers.CreateDocumentVersionRegisterService(_modelService));
         var context = new SubmissionContext(instance, FormSubmissionState.Resolve(instance, form,
             _modelService.WorkflowDefinitions[instance.WorkflowDefinition]), form, form.Name);
 

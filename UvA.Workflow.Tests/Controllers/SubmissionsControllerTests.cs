@@ -39,7 +39,7 @@ public class SubmissionsControllerTests : ControllerTestsBase
             new SubmissionService(_modelService, _instanceService,
                 _instanceJournalServiceMock.Object, _jobService, _effectService,
                 UnitTestsHelpers.CreateMessageThreadCountEnricher(),
-                Mock.Of<DocumentVersionRegisterService>());
+                UnitTestsHelpers.CreateDocumentVersionRegisterService(_modelService));
         _submissionDtoFactory =
             new SubmissionDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config), _modelService,
                 _instanceService, _rightsService);

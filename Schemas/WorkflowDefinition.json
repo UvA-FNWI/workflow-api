@@ -191,30 +191,19 @@
           "$ref": "#/definitions/PdfExportConfiguration"
         }
       ]
+    },
+    "documentVersions": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/DocumentVersionsConfiguration"
+        }
+      ]
     }
   },
   "definitions": {
-    "PdfExportConfiguration": {
-      "title": "PdfExportConfiguration",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "When true, users with the ExportInstancePdf role action may export instances of this workflow type"
-        },
-        "excludeForms": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Form names omitted from instance PDF export"
-        },
-        "excludeProperties": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Property names omitted from PDF export across included forms"
-        }
-      }
-    },
     "BilingualString": {
       "title": "BilingualString",
       "type": "object",
@@ -2120,6 +2109,119 @@
         "Success",
         "Note"
       ]
+    },
+    "PdfExportConfiguration": {
+      "title": "PdfExportConfiguration",
+      "type": "object",
+      "description": "Entity-level configuration for instance PDF export.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When true, users with the ExportInstancePdf role action may export this workflow type."
+        },
+        "excludeForms": {
+          "type": "array",
+          "description": "Form names omitted from instance PDF export for this workflow type.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "excludeProperties": {
+          "type": "array",
+          "description": "Property names omitted from PDF export across included forms.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "DocumentVersionsConfiguration": {
+      "title": "DocumentVersionsConfiguration",
+      "type": "object",
+      "description": "Entity-level document version register, grouped history, and release log (see Application Entity.yaml).",
+      "additionalProperties": false,
+      "required": [
+        "releaseStep",
+        "releaseForm",
+        "releaseReasonQuestion",
+        "releaseLogProperty",
+        "releaseRegisterProperty",
+        "versionLabelProperty",
+        "releasedMajorProperty",
+        "workingMinorProperty",
+        "statusBadgeProperty",
+        "approvedStatusValue",
+        "releasedEvent"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When false, document version UI hooks are off for this workflow type."
+        },
+        "releaseStep": {
+          "type": "string"
+        },
+        "releaseForm": {
+          "type": "string"
+        },
+        "releaseReasonQuestion": {
+          "type": "string"
+        },
+        "releaseLogProperty": {
+          "type": "string"
+        },
+        "releaseRegisterProperty": {
+          "type": "string",
+          "description": "Embedded-object array property appended on each document release."
+        },
+        "versionLabelProperty": {
+          "type": "string"
+        },
+        "releasedMajorProperty": {
+          "type": "string"
+        },
+        "workingMinorProperty": {
+          "type": "string"
+        },
+        "statusBadgeProperty": {
+          "type": "string"
+        },
+        "approvedStatusValue": {
+          "type": "string"
+        },
+        "releasedEvent": {
+          "type": "string"
+        },
+        "historyHiddenProperties": {
+          "type": "array",
+          "description": "Property audit paths omitted from grouped history.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "historyHideBareEvents": {
+          "type": "array",
+          "description": "Bare workflow event titles hidden when a richer row exists at the same minute.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "historyHideFormSubmissions": {
+          "type": "array",
+          "description": "Form names whose submit events are omitted from grouped history (e.g. Spine subject details).",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pdfApprovalEvents": {
+          "type": "array",
+          "description": "Workflow event ids rendered as approval milestones in the instance PDF export.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

@@ -193,7 +193,7 @@ public class LinkedStepAssessmentTests
             form, form.Name);
         var submissions = new SubmissionService(setup.Core.Model, setup.Instances,
             Mock.Of<IInstanceJournalService>(), null!, null!, UnitTestsHelpers.CreateMessageThreadCountEnricher(),
-            Mock.Of<DocumentVersionRegisterService>());
+            UnitTestsHelpers.CreateDocumentVersionRegisterService(setup.Core.Model));
 
         var result = await submissions.SubmitSubmission(context, new User(), default);
 

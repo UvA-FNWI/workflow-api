@@ -188,7 +188,8 @@ public class LinkedStepWorkflowTests
         var jobs = new JobService(effects, model, jobsRepository.Object, repository.Object, Mock.Of<IUserRepository>(),
             NullLogger<JobService>.Instance, instances, Options.Create(new WorkerOptions { WorkerGroup = "test" }));
         var submissions = new SubmissionService(model, instances, Mock.Of<IInstanceJournalService>(), jobs, effects,
-            UnitTestsHelpers.CreateMessageThreadCountEnricher(), Mock.Of<DocumentVersionRegisterService>());
+            UnitTestsHelpers.CreateMessageThreadCountEnricher(),
+            UnitTestsHelpers.CreateDocumentVersionRegisterService(model));
         var results = new AssessmentsController(workflows, users.Object, repository.Object, assessments, instances,
             new AssessmentDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config), model, assessments,
                 instances),

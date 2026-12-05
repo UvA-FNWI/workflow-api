@@ -34,6 +34,21 @@ internal static class UnitTestsHelpers
     public static MessageThreadCountEnricher CreateMessageThreadCountEnricher() =>
         new(Mock.Of<IMessageRepository>());
 
+    public static DocumentVersionRegisterService CreateDocumentVersionRegisterService(
+        ModelService modelService,
+        IWorkflowInstanceRepository? repository = null)
+    {
+        repository ??= Mock.Of<IWorkflowInstanceRepository>();
+        var workflowInstanceService = new WorkflowInstanceService(
+            modelService,
+            repository,
+            Mock.Of<IInstanceJournalService>(),
+            Mock.Of<IInstanceEventRepository>(),
+            Mock.Of<IUserService>(),
+            Mock.Of<IUserRepository>());
+        return new DocumentVersionRegisterService(modelService, workflowInstanceService);
+    }
+
     public static WorkflowStateResolver CreateStateResolver(ModelService model, IWorkflowInstanceRepository repository)
     {
         var workflows = new WorkflowInstanceService(model, repository, Mock.Of<IInstanceJournalService>(),
