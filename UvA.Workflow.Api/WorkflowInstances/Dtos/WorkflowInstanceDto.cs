@@ -33,7 +33,8 @@ public record WorkflowInstanceDto(
     RelatedScreenDto[] RelatedScreens,
     bool WorkflowStopped = false,
     BilingualString? StopMessage = null,
-    int? OpenMessageThreadCount = null
+    int? OpenMessageThreadCount = null,
+    DocumentVersionReleaseDto[]? DocumentVersionReleases = null
 );
 
 public record FieldDto(string? Key, BilingualString Title, object? Value, bool IsHighlighted, int? Order);

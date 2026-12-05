@@ -4,6 +4,7 @@ using UvA.Workflow.Jobs;
 using UvA.Workflow.Journaling;
 using UvA.Workflow.Messages;
 using UvA.Workflow.Users;
+using UvA.Workflow.WorkflowInstances;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
 
@@ -32,6 +33,7 @@ public class SubmissionService(
     JobService jobService,
     EffectService effectService,
     MessageThreadCountEnricher messageThreadCountEnricher,
+    DocumentVersionRegisterService documentVersionRegisterService,
     IFunctionAssignmentPolicy? functionAssignmentPolicy = null
 )
 {
@@ -97,6 +99,14 @@ public class SubmissionService(
             return new SubmissionResult(false, validationErrors, submissionState);
         }
 
+        string? pendingReleaseReason = null;
+        if (workflowDef.IsDocumentVersionsEnabled &&
+            string.Equals(form.Name, workflowDef.DocumentVersions!.ReleaseForm, StringComparison.Ordinal))
+        {
+            var reasonQuestion = workflowDef.DocumentVersions.ReleaseReasonQuestion;
+            pendingReleaseReason = instance.GetProperty(form.PropertyName, reasonQuestion)?.ToString();
+        }
+
         var previous = FunctionAssignmentNames.IsFunctionAssignment(instance.WorkflowDefinition)
             ? FunctionAssignmentParser.Parse(instance)
             : null;
@@ -116,6 +126,11 @@ public class SubmissionService(
 
         var result = await jobService.CreateAndRunJob(instance, JobSource.Submit,
             form.Name, form.OnSubmit, user, null, ct, operation);
+
+        if (workflowDef.IsDocumentVersionsEnabled &&
+            string.Equals(form.Name, workflowDef.DocumentVersions!.ReleaseForm, StringComparison.Ordinal))
+            await documentVersionRegisterService.TryAppendReleaseAsync(
+                instance, form, pendingReleaseReason, user, ct);
 
         var finalSubmissionState = FormSubmissionState.Resolve(instance, form, workflowDef);
         if (!finalSubmissionState.IsSubmitted)

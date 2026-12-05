@@ -2,6 +2,7 @@ using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Api.WorkflowDefinitions.Dtos;
 using UvA.Workflow.Events;
+using UvA.Workflow.Pdf;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.Users;
 using UvA.Workflow.Versioning;
@@ -21,7 +22,8 @@ public class WorkflowInstanceDtoFactory(
     WorkflowInstanceService workflowInstanceService,
     FunctionAssignmentStaffResolver functionAssignmentStaffResolver,
     ILogger<WorkflowInstanceDtoFactory> logger,
-    UndoService undoService)
+    UndoService undoService,
+    IUserRepository userRepository)
 {
     /// <summary>
     /// Creates a WorkflowInstanceDto from a WorkflowInstance domain entity
@@ -175,6 +177,27 @@ public class WorkflowInstanceDtoFactory(
             .ToArray();
         var fields = CreateFields(workflowDefinition, displayContext);
         var relatedScreens = GetRelatedScreens(instance, context);
+        DocumentVersionReleaseDto[]? documentVersionReleases = null;
+        if (workflowDefinition.IsDocumentVersionsEnabled)
+        {
+            var releasedEvent = workflowDefinition.DocumentVersions!.ReleasedEvent;
+            var releaseUsers = await ResolveDocumentReleaseUsers(answerHistory, releasedEvent, ct);
+            var rows = ApplicationPdfMetadataBuilder.BuildDocumentVersionHistory(
+                instance,
+                displayContext,
+                workflowDefinition,
+                answerHistory,
+                releaseUsers);
+            documentVersionReleases = rows
+                .Select(row => new DocumentVersionReleaseDto(
+                    ParseMajorVersion(row.VersionLabel),
+                    row.VersionLabel,
+                    row.ReleaseNote,
+                    row.ReleasedAt,
+                    row.Approver))
+                .ToArray();
+        }
+
         return new WorkflowInstanceDto(
             instance.Id,
             workflowDefinition.InstanceTitleTemplate?.Apply(displayContext),
@@ -195,8 +218,34 @@ public class WorkflowInstanceDtoFactory(
             infoCards,
             relatedScreens,
             context.WorkflowStopped,
-            stopMessage
+            stopMessage,
+            DocumentVersionReleases: documentVersionReleases
         );
+    }
+
+    private static int ParseMajorVersion(string versionLabel)
+    {
+        var major = versionLabel.Split('.', 2)[0];
+        return int.TryParse(major, out var value) ? value : 0;
+    }
+
+    private async Task<IReadOnlyDictionary<string, User>> ResolveDocumentReleaseUsers(
+        WorkflowInstanceHistory history,
+        string releasedEvent,
+        CancellationToken ct)
+    {
+        var ids = history.EventLogs
+            .Where(log => log.EventId == releasedEvent &&
+                          log.Operation is EventLogOperation.Create or EventLogOperation.Update)
+            .Select(log => log.ExecutedBy)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (ids.Count == 0)
+            return new Dictionary<string, User>();
+
+        var users = await userRepository.GetByIds(ids, ct);
+        return users.ToDictionary(user => user.Id);
     }
 
     private RelatedScreenDto[] GetRelatedScreens(WorkflowInstance instance, ObjectContext context)
@@ -225,7 +274,32 @@ public class WorkflowInstanceDtoFactory(
                 field.Order));
         }
 
+        if (workflowDefinition.DocumentVersions is { } documentVersions)
+            AppendDocumentVersionFields(result, workflowDefinition, context, documentVersions);
+
         return result.ToArray();
+    }
+
+    private static void AppendDocumentVersionFields(
+        List<FieldDto> fields,
+        WorkflowDefinition workflowDefinition,
+        ObjectContext context,
+        DocumentVersionsConfiguration settings)
+    {
+        foreach (var propertyName in new[]
+                 {
+                     settings.ReleaseLogProperty,
+                     settings.VersionLabelProperty,
+                     settings.ReleasedMajorProperty,
+                     settings.WorkingMinorProperty,
+                 })
+        {
+            if (fields.Any(field => field.Key == propertyName)) continue;
+            if (!workflowDefinition.Properties.TryGetValue(propertyName, out var property)) continue;
+
+            var value = context.Get(propertyName);
+            fields.Add(new FieldDto(propertyName, property.DisplayName, value, false, null));
+        }
     }
 
     /// <summary>

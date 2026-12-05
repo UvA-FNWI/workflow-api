@@ -39,12 +39,15 @@ public class InstanceHistoryDtoFactory(
                 log.Operation == EventLogOperation.Undo ? InstanceHistoryType.Undo : InstanceHistoryType.Event,
                 log.Operation == EventLogOperation.Undo
                     ? GetUndoTitle(workflowDefinition, log, history.EventLogs)
-                    : workflowDefinition.Events.Find(e => e.Name == log.EventId)?.Label ?? log.EventId,
+                    : GetEventTitle(workflowDefinition, log),
                 log.Timestamp,
                 CreateHistoryUser(eventUsers.GetValueOrDefault(log.ExecutedBy), log.ExecutedBy),
                 null,
                 UndoHistory: log.Operation == EventLogOperation.Undo
                     ? new UndoHistoryDto(log.Reason)
+                    : null,
+                SourceForm: log.OperationMetadata?.Type == OperationType.FormSubmission
+                    ? log.OperationMetadata.Source
                     : null));
 
         var propertyEntries = propertyEdits.Select(edit => new InstanceHistoryItemDto(
@@ -98,6 +101,31 @@ public class InstanceHistoryDtoFactory(
             // Derived forms share questions, so the same edit can be found more than once.
             .DistinctBy(edit => (edit.Path, edit.Change.ChangedAt))
             .ToArray();
+    }
+
+    private static BilingualString GetEventTitle(WorkflowDefinition workflowDefinition, InstanceEventLogEntry log)
+    {
+        var eventLabel = workflowDefinition.Events.Find(e => e.Name == log.EventId)?.Label
+                         ?? new BilingualString(log.EventId, log.EventId);
+
+        if (log.OperationMetadata?.Type == OperationType.FormSubmission)
+        {
+            var form = workflowDefinition.Forms.GetOrDefault(log.OperationMetadata.Source);
+            var formLabel = form?.DisplayName
+                            ?? form?.Title
+                            ?? new BilingualString(log.OperationMetadata.Source, log.OperationMetadata.Source);
+
+            // Omit internal engine event ids (Spine, SecurityContext, …) from dossier history titles.
+            var showEventSuffix = !string.Equals(eventLabel.En, log.EventId, StringComparison.Ordinal);
+            if (!showEventSuffix)
+                return formLabel;
+
+            return new BilingualString(
+                $"{formLabel.En} — {eventLabel.En}",
+                $"{formLabel.Nl} — {eventLabel.Nl}");
+        }
+
+        return eventLabel;
     }
 
     private static BilingualString GetUndoTitle(WorkflowDefinition workflowDefinition, InstanceEventLogEntry undo,

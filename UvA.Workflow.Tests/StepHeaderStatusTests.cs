@@ -534,8 +534,8 @@ public class StepHeaderStatusTests
             new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
             NullLogger<WorkflowInstanceDtoFactory>.Instance,
             new UndoService(Mock.Of<IInstanceEventRepository>(), Mock.Of<IJobRepository>(),
-                repository.Object, instanceService, rightsService, modelService)
-        );
+                repository.Object, instanceService, rightsService, modelService),
+            Mock.Of<IUserRepository>());
     }
 
     private static ModelService CreateExampleModelService()

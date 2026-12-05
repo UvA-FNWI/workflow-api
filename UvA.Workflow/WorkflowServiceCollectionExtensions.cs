@@ -25,6 +25,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<IOrganizationService, OrganizationService>();
 
         services.AddScoped<WorkflowInstanceService>();
+        services.AddScoped<DocumentVersionRegisterService>();
         services.AddScoped<InstanceService>();
         services.AddScoped<WorkflowContextEnricher>();
         services.AddScoped<WorkflowStateResolver>();

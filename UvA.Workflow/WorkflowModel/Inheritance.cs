@@ -115,6 +115,9 @@ public partial class ModelParser
         if (!target.Declared(d => d.PdfExport))
             target.PdfExport = source.PdfExport?.Clone();
 
+        if (!target.Declared(d => d.DocumentVersions))
+            target.DocumentVersions = source.DocumentVersions?.Clone();
+
         if (!Cleared(target, d => d.Fields))
         {
             var targetProperties = target.Fields.Select(f => f.Property).ToHashSet();

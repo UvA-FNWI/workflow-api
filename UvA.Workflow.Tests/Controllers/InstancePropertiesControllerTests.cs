@@ -487,7 +487,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
     }
 
     [Fact]
-    public async Task RemoveRelatedUser_DuplicateSameId_RemovesAllEntriesAndSetsNull()
+    public async Task RemoveRelatedUser_DuplicateSameId_RemovesAllEntriesAndLeavesEmptyArray()
     {
         var duplicateId = ObjectId.GenerateNewId();
         var instance = new WorkflowInstanceBuilder()
@@ -504,7 +504,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
             instance.Id, "PracticalSupervisor", duplicateId.ToString(), _ct);
 
         Assert.IsType<NoContentResult>(result);
-        Assert.Equal(BsonNull.Value, instance.GetProperty("PracticalSupervisor"));
+        Assert.Empty(instance.GetProperty("PracticalSupervisor")!.AsBsonArray);
     }
 
     [Fact]

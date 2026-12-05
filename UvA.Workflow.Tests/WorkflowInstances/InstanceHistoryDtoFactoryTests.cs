@@ -116,8 +116,8 @@ public class InstanceHistoryDtoFactoryTests
             {
                 Assert.Equal("form-operation", item.Id);
                 Assert.Equal(InstanceHistoryType.Event, item.Type);
-                Assert.Equal("Known event", item.Title.En);
-                Assert.Equal("Bekende gebeurtenis", item.Title.Nl);
+                Assert.Equal("Start form — Known event", item.Title.En);
+                Assert.Equal("Startformulier — Bekende gebeurtenis", item.Title.Nl);
             },
             item =>
             {

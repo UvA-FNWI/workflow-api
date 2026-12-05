@@ -17,7 +17,8 @@ public record InstanceHistoryItemDto(
     DateTime Timestamp,
     UserSearchResultDto User,
     PropertyHistoryDto? PropertyHistory,
-    UndoHistoryDto? UndoHistory
+    UndoHistoryDto? UndoHistory,
+    string? SourceForm = null
 );
 
 public record PropertyHistoryDto(

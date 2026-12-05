@@ -1,3 +1,4 @@
+using System.Collections;
 using UvA.Workflow.Assessments;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -23,8 +24,15 @@ public record FormDto(
         var pageWeights =
             AssessmentHelpers.GetPageWeights(allPages.Where(page => page.Condition.IsMet(context)), context);
         var totalWeight = pageWeights.Values.Sum() ?? 0;
+        var originalForm = form;
 
-        var questions = activePages
+        var displayPages = currentFormPages
+            .Where(p =>
+                activePages.Any(active => active.Name == p.Name) ||
+                PageHasStoredValues(p, originalForm, context))
+            .ToArray();
+
+        var questions = displayPages
             .SelectMany(p => p.Questions)
             .Distinct()
             .ToDictionary(property => property, property =>
@@ -38,7 +46,6 @@ public record FormDto(
             });
         // Prefer the overriding form's own title; fall back to the target form's title, then its name.
         var title = form.Title ?? form.ActualForm.Title ?? form.ActualForm.Name;
-        var originalForm = form;
         form = form.ActualForm;
         return new FormDto(
             form.Name,
@@ -46,7 +53,7 @@ public record FormDto(
             allPages.Select((p, i) =>
             {
                 var isInCurrentForm = currentFormPages.Any(page => page.Name == p.Name);
-                var isActive = activePages.Any(page => page.Name == p.Name);
+                var isActive = displayPages.Any(page => page.Name == p.Name);
                 var pageElements = isActive
                     ? p.PageElements.Select(e => PageElementDto.Create(e, questions, context))
                         .OfType<PageElementDto>()
@@ -60,6 +67,42 @@ public record FormDto(
             originalForm.Step,
             FormConfirmationDto.Create(form.Confirmation, context)
         );
+    }
+
+    private static bool PageHasStoredValues(Page page, Form originalForm, ObjectContext context)
+    {
+        foreach (var question in page.Questions)
+        {
+            var path = originalForm.PropertyName == null
+                ? question.Name
+                : $"{originalForm.PropertyName}.{question.Name}";
+            if (HasMeaningfulStoredValue(context.Get(path)))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasMeaningfulStoredValue(object? value)
+    {
+        switch (value)
+        {
+            case null:
+                return false;
+            case string s:
+                return !string.IsNullOrWhiteSpace(s);
+            case bool:
+                return true;
+            case IEnumerable enumerable when value is not string:
+            {
+                foreach (var item in enumerable)
+                    if (HasMeaningfulStoredValue(item))
+                        return true;
+                return false;
+            }
+            default:
+                return true;
+        }
     }
 
     private static QuestionDto WithMessages(QuestionDto question, WorkflowDefinition definition, string instanceId,
