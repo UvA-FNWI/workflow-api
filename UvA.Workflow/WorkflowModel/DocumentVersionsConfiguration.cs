@@ -42,6 +42,9 @@ public class DocumentVersionsConfiguration
     /// </summary>
     public List<string> HistoryHideFormSubmissions { get; set; } = [];
 
+    /// <summary>Workflow event ids rendered as approval milestones in the instance PDF export.</summary>
+    public List<string> PdfApprovalEvents { get; set; } = [];
+
     public DocumentVersionsConfiguration Clone() => new()
     {
         Enabled = Enabled,
@@ -59,5 +62,6 @@ public class DocumentVersionsConfiguration
         HistoryHiddenProperties = [.. HistoryHiddenProperties],
         HistoryHideBareEvents = [.. HistoryHideBareEvents],
         HistoryHideFormSubmissions = [.. HistoryHideFormSubmissions],
+        PdfApprovalEvents = [.. PdfApprovalEvents],
     };
 }

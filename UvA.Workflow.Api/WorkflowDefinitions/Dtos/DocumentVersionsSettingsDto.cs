@@ -17,7 +17,8 @@ public record DocumentVersionsSettingsDto(
     string ReleasedEvent,
     string[] HistoryHiddenProperties,
     string[] HistoryHideBareEvents,
-    string[] HistoryHideFormSubmissions
+    string[] HistoryHideFormSubmissions,
+    string[] PdfApprovalEvents
 )
 {
     public static DocumentVersionsSettingsDto From(DocumentVersionsConfiguration settings) =>
@@ -36,6 +37,7 @@ public record DocumentVersionsSettingsDto(
             settings.ReleasedEvent,
             settings.HistoryHiddenProperties.ToArray(),
             settings.HistoryHideBareEvents.ToArray(),
-            settings.HistoryHideFormSubmissions.ToArray()
+            settings.HistoryHideFormSubmissions.ToArray(),
+            settings.PdfApprovalEvents.ToArray()
         );
 }
