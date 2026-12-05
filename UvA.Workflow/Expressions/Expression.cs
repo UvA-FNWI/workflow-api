@@ -25,6 +25,8 @@ public record Expression
             case Index(var expression, Int(var index)) when index >= 0:
                 expression.Validate();
                 break;
+            case RelatedCountExpression:
+                break;
             case Boolean or Int or Double or Text or Identifier or Template:
                 break;
             default:
@@ -168,6 +170,7 @@ public record Expression
                 ? new PropertyLookup(property.Property + "." + selectedField)
                 : lookup),
         Call(Identifier(var text), var args) when Functions.ContainsKey(text) => args.SelectMany(a => a.Properties),
+        RelatedCountExpression count => count.Properties,
         Call(Identifier(var text) expr, var args) => [new ComplexLookup(text, args)],
         Index(var exp, _) => exp.Properties,
         Operator(_, var left, var right) => [.. left.Properties, .. right.Properties],

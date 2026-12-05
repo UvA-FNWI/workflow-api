@@ -275,7 +275,8 @@ public partial class ModelParser
             .Union(role.InheritFrom.Select(ResolveInherited).SelectMany(r => r.Actions)).ToList();
         foreach (var act in role.Actions)
         {
-            PreProcess(act.OnAction);
+            PreProcess(act.Condition, owner);
+            PreProcess(act.OnAction, owner);
 
             if (act.Form is not (null or Action.All) && act.WorkflowDefinition != null &&
                 !WorkflowDefinitions[act.WorkflowDefinition].Forms.Contains(act.Form))
@@ -334,7 +335,7 @@ public partial class ModelParser
                 ValidatePageElement(element, form.Name);
 
                 if (element.Callout?.Condition != null)
-                    PreProcess(element.Callout.Condition);
+                    PreProcess(element.Callout.Condition, workflowDefinition);
 
                 if (element.Question == null)
                     continue;
@@ -345,7 +346,7 @@ public partial class ModelParser
                 EnsureStoredProperty(workflowDefinition, element.Question, $"Form '{form.Name}' question");
             }
 
-            PreProcess(ent.Condition);
+            PreProcess(ent.Condition, workflowDefinition);
         }
 
         workflowDefinition.Events.Add(new() { Name = form.Name });
@@ -356,8 +357,8 @@ public partial class ModelParser
             form.TargetForm = WorkflowDefinitions[workflowDefinition.Properties.Get(form.PropertyName).UnderlyingType]
                 .Forms.Get(form.TargetFormName);
 
-        PreProcess(form.OnSubmit);
-        PreProcess(form.OnSave);
+        PreProcess(form.OnSubmit, workflowDefinition);
+        PreProcess(form.OnSave, workflowDefinition);
     }
 
     private static void ValidatePageElement(PageElement element, string formName)
@@ -377,13 +378,13 @@ public partial class ModelParser
                 "A page element must be exactly one of 'question', 'callout' or 'text'.");
     }
 
-    private void PreProcess(Effect[] effects)
+    private void PreProcess(Effect[] effects, WorkflowDefinition? workflowDefinition = null)
     {
         foreach (var effect in effects)
         {
             if (effect == null)
                 throw new Exception("Empty effect found");
-            PreProcess(effect.Condition);
+            PreProcess(effect.Condition, workflowDefinition);
         }
     }
 
@@ -429,7 +430,7 @@ public partial class ModelParser
                 $"Definition '{workflowDefinition.Name}' contains an invalid messages.maxReplyDepth. Use a nonnegative integer.");
 
         ValidateReservedPropertyNames(workflowDefinition);
-        PreProcess(workflowDefinition.StopWhen);
+        PreProcess(workflowDefinition.StopWhen, workflowDefinition);
         foreach (var role in workflowDefinition.Roles)
             PreProcess(role, workflowDefinition);
 
@@ -457,6 +458,7 @@ public partial class ModelParser
         foreach (var form in workflowDefinition.Forms)
             ValidateSubmittedWhenEvents(form, workflowDefinition);
 
+        BindRelatedCountExpressions(workflowDefinition);
         PreparePropertyDependencies(workflowDefinition);
 
         ExpandResetParentSteps(workflowDefinition);
@@ -544,8 +546,8 @@ public partial class ModelParser
 
     private void PreProcess(Step step, WorkflowDefinition workflowDefinition)
     {
-        PreProcess(step.Condition);
-        PreProcess(step.Ends);
+        PreProcess(step.Condition, workflowDefinition);
+        PreProcess(step.Ends, workflowDefinition);
 
         if (step.Progress.Count(progress => progress.EffectiveCondition == null) > 1)
             throw new Exception($"Step {step.Name} has more than one fallback progress entry");
@@ -555,7 +557,7 @@ public partial class ModelParser
             throw new Exception($"Fallback progress entry in step {step.Name} must be last");
 
         foreach (var progress in step.Progress)
-            PreProcess(progress.EffectiveCondition);
+            PreProcess(progress.EffectiveCondition, workflowDefinition);
 
         if (step.IsAlongside)
         {
@@ -640,7 +642,7 @@ public partial class ModelParser
     private void PreProcess(Screen screen, WorkflowDefinition workflowDefinition)
     {
         foreach (var group in screen.Grouping?.Groups ?? [])
-            PreProcess(group.Condition);
+            PreProcess(group.Condition, workflowDefinition);
 
         var actionNames = new HashSet<string>();
         foreach (var bulkAction in screen.BulkActions)
@@ -816,8 +818,8 @@ public partial class ModelParser
                                           ?? throw new Exception(
                                               $"Invalid data type {workflow.Type} for property {workflow.Name}");
 
-        PreProcess(propertyDefinition.Condition);
-        PreProcess(propertyDefinition.OnSave);
+        PreProcess(propertyDefinition.Condition, propertyDefinition.ParentType);
+        PreProcess(propertyDefinition.OnSave, propertyDefinition.ParentType);
 
         if (propertyDefinition.LinkedTo != null &&
             propertyDefinition.ParentType.Properties.GetOrDefault(propertyDefinition.LinkedTo) == null)
@@ -858,22 +860,45 @@ public partial class ModelParser
         return propertyDefinition;
     }
 
-    private void PreProcess(Condition? condition)
+    private void PreProcess(Condition? condition, WorkflowDefinition? workflowDefinition = null)
     {
         if (condition == null) return;
         if (condition.Name is not null)
         {
-            condition.NamedCondition = NamedConditions.FirstOrDefault(c => c.Name == condition.Name);
-            if (condition.NamedCondition == null)
+            var named = NamedConditions.FirstOrDefault(c => c.Name == condition.Name);
+            if (named == null)
                 throw new Exception($"Condition {condition.Name} not found");
+            if (!ReferenceEquals(condition, named))
+            {
+                condition.NamedCondition = named;
+                PreProcess(named, workflowDefinition);
+                return;
+            }
         }
 
-        condition.Composite?.ForEach(PreProcess);
+        if (condition.Exists != null)
+        {
+            if (workflowDefinition == null)
+                throw new Exception("exists conditions require a workflow definition context");
+            ValidateExistsProperty(workflowDefinition, condition.Exists);
+            var relatedDefinition = condition.Exists.ReferenceProperty!.WorkflowDefinition!;
+            PreProcess(condition.Exists.Where, relatedDefinition);
+        }
+
+        condition.Composite?.ForEach(child => PreProcess(child, workflowDefinition));
     }
 
-    private void PreProcess(Choice choice)
+    private static void ValidateExistsProperty(WorkflowDefinition workflowDefinition, ExistsCondition exists)
     {
-        PreProcess(choice.Condition);
+        if (workflowDefinition.Properties.GetOrDefault(exists.Property) is not ReferencePropertyDefinition reference)
+            throw new Exception(
+                $"exists condition property '{exists.Property}' must be a reference property in workflow '{workflowDefinition.Name}'");
+        exists.ReferenceProperty = reference;
+    }
+
+    private void PreProcess(Choice choice, WorkflowDefinition? workflowDefinition = null)
+    {
+        PreProcess(choice.Condition, workflowDefinition);
     }
 
     private void PreProcess(List<RubricEntry> rubric, ChoicePropertyDefinition propertyDefinition)

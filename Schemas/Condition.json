@@ -93,6 +93,17 @@
         }
       ]
     },
+    "exists": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "True when a related instance linked via a reference property matches a nested condition.",
+          "$ref": "#/definitions/ExistsCondition"
+        }
+      ]
+    },
     "name": {
       "type": [
         "null",
@@ -231,6 +242,31 @@
       "properties": {
         "expressionText": {
           "type": "string"
+        }
+      }
+    },
+    "ExistsCondition": {
+      "title": "ExistsCondition",
+      "type": "object",
+      "description": "True when at least one related workflow instance linked via <see cref=\"P:UvA.Workflow.WorkflowModel.Conditions.ExistsCondition.Property\"/> satisfies <see cref=\"P:UvA.Workflow.WorkflowModel.Conditions.ExistsCondition.Where\"/>.",
+      "additionalProperties": false,
+      "required": [
+        "property",
+        "where"
+      ],
+      "properties": {
+        "property": {
+          "type": "string"
+        },
+        "where": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#"
+            }
+          ]
         }
       }
     },

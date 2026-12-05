@@ -80,7 +80,8 @@ public abstract class PropertyDefinition : INamed
     public string? Expression { get; set; }
 
     [YamlIgnore] public bool IsComputed => Expression != null;
-    [YamlIgnore] public Expression? ComputedExpression => ExpressionParser.Parse(Expression);
+    [YamlIgnore] internal Expression? BoundComputedExpression { get; set; }
+    [YamlIgnore] public Expression? ComputedExpression => BoundComputedExpression ?? ExpressionParser.Parse(Expression);
 
     public void EnsureWritable()
     {
