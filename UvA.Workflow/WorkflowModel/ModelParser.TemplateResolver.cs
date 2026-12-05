@@ -283,8 +283,8 @@ public partial class ModelParser
         {
             if (value is BilingualString localized)
             {
-                replacements[$"{name}.en"] = localized.ForLanguage("en");
-                replacements[$"{name}.nl"] = localized.ForLanguage("nl");
+                replacements[$"{name}.en"] = localized.En;
+                replacements[$"{name}.nl"] = localized.Nl;
                 replacements[name] = localized;
             }
             else

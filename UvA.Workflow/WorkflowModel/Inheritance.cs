@@ -28,10 +28,21 @@ public partial class ModelParser
 
         if (!Cleared(target, d => d.Properties))
         {
-            var stepProperties = target.AllSteps.SelectMany(s => s.Properties).Select(s => s.Name).ToHashSet();
-            foreach (var property in source.Properties.Where(p =>
-                         !target.Properties.Contains(p.Name) && !stepProperties.Contains(p.Name)))
-                target.Properties.Add(property);
+            var stepProperties = target.AllSteps.SelectMany(s => s.Properties).ToLookup(p => p.Name);
+            foreach (var parent in source.Properties)
+            {
+                var child = target.Properties.GetOrDefault(parent.Name)
+                            ?? stepProperties[parent.Name].FirstOrDefault();
+                if (child == null)
+                {
+                    target.Properties.Add(parent);
+                    continue;
+                }
+
+                child.Text ??= parent.Text;
+                child.ShortText ??= parent.ShortText;
+                child.Description ??= parent.Description;
+            }
         }
 
         foreach (var sourceStep in source.AllSteps)
