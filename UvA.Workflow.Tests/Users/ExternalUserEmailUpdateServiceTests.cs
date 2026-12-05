@@ -65,7 +65,8 @@ public class ExternalUserEmailUpdateServiceTests
         var instanceService = new InstanceService(
             repoMock.Object, modelService, userServiceMock.Object, rightsService, mailBuilder,
             new WorkflowContextEnricher(repoMock.Object, modelService, assessmentService),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repoMock.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repoMock.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
 
         return new ExternalUserEmailUpdateService(null!, null!, modelService, instanceService);
     }

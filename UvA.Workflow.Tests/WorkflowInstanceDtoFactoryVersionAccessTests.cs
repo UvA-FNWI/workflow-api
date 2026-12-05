@@ -758,6 +758,7 @@ public class WorkflowInstanceDtoFactoryVersionAccessTests : ControllerTestsBase
             stepVersionService,
             new StepProgressResolver(_modelService),
             _workflowInstanceService,
+            new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
             NullLogger<WorkflowInstanceDtoFactory>.Instance,
             _undoService);
     }

@@ -20,11 +20,13 @@
 
     <ItemGroup>
         <ProjectReference Include="..\UvA.Workflow\UvA.Workflow.csproj" />
+        <ProjectReference Include="..\UvA.Workflow.Pdf\UvA.Workflow.Pdf.csproj" />
         <ProjectReference Include="..\UvA.Workflow.Api.Authentication\UvA.Workflow.Api.Authentication.csproj" />
         <ProjectReference Include="..\UvA.Workflow.Persistence.Mongo\UvA.Workflow.Persistence.Mongo.csproj" />
         <ProjectReference Include="..\UvA.Workflow.Notifications.Graph\UvA.Workflow.Notifications.Graph.csproj" />
         <ProjectReference Include="..\UvA.Workflow.Users.DataNose\UvA.Workflow.Users.DataNose.csproj" />
         <ProjectReference Include="..\UvA.Workflow.Users.EduId\UvA.Workflow.Users.EduId.csproj" />
+        <ProjectReference Include="..\UvA.Workflow.Users.EntraId\UvA.Workflow.Users.EntraId.csproj" />
         <ProjectReference Include="..\UvA.Workflow.ImportExport\UvA.Workflow.ImportExport.csproj" />
     </ItemGroup>
 

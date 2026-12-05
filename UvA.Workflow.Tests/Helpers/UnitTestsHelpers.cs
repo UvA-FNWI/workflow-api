@@ -11,6 +11,8 @@ using UvA.Workflow.Events;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Users;
 using UvA.Workflow.Assessments;
+using UvA.Workflow.Messages;
+using UvA.Workflow.Persistence;
 using UvA.Workflow.WorkflowInstances;
 
 namespace UvA.Workflow.Tests.Helpers;
@@ -28,6 +30,9 @@ internal static class UnitTestsHelpers
 
     public static ModelParser CreateModelParser() => new(new FileSystemProvider(FixturesPath));
 
+
+    public static MessageThreadCountEnricher CreateMessageThreadCountEnricher() =>
+        new(Mock.Of<IMessageRepository>());
 
     public static WorkflowStateResolver CreateStateResolver(ModelService model, IWorkflowInstanceRepository repository)
     {

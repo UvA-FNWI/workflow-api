@@ -32,6 +32,11 @@ public class Role : INamed, IDeclaredKeys
     /// </summary>
     public string? GenericEmail { get; set; }
 
+    /// <summary>
+    /// Whether users can be manually assigned this role in the UI.
+    /// </summary>
+    public bool Assignable { get; set; }
+
     public BilingualString DisplayTitle => Title ?? Name;
 
     [YamlIgnore] public HashSet<string> DeclaredKeys { get; set; } = new();

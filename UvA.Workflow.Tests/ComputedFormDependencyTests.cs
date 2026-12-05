@@ -1,6 +1,7 @@
 using MongoDB.Bson;
 using Moq;
 using UvA.Workflow.Api.Submissions.Dtos;
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.Tools;
 using UvA.Workflow.Users;
@@ -64,7 +65,8 @@ public class ComputedFormDependencyTests
     public async Task SubmitSubmission_ValidatesRequiredQuestionUsingComputedReferenceCondition()
     {
         var (model, instanceService, instance, form, _) = Create();
-        var service = new SubmissionService(model, instanceService, null!, null!, null!);
+        var service = new SubmissionService(model, instanceService, null!, null!, null!,
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var state = FormSubmissionState.Resolve(instance, form, model.WorkflowDefinitions[instance.WorkflowDefinition]);
 
         var result = await service.SubmitSubmission(new SubmissionContext(instance, state, form, form.Name),
@@ -165,7 +167,8 @@ public class ComputedFormDependencyTests
         var stateResolver = UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object);
         var rights = new RightsService(model, users.Object, repository.Object, stateResolver);
         var service = new InstanceService(repository.Object, model, users.Object, rights, null!,
-            new WorkflowContextEnricher(repository.Object, model, null!), stateResolver);
+            new WorkflowContextEnricher(repository.Object, model, null!), stateResolver,
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var answers = new BsonDocument { ["Target"] = targetId, ["Validated"] = "Answer" };
         var instance = new WorkflowInstance
         {

@@ -90,7 +90,8 @@ public class OperationCorrelationTests : ControllerTestsBase
             _workflowInstanceRepoMock.Object, _userRepoMock.Object, _loggerFactory.CreateLogger<JobService>(),
             _instanceService, Options.Create(new WorkerOptions { WorkerGroup = "test" }));
         var service = new SubmissionService(_modelService, _instanceService,
-            _instanceJournalServiceMock.Object, jobService, effectService);
+            _instanceJournalServiceMock.Object, jobService, effectService,
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var context = new SubmissionContext(instance, FormSubmissionState.Resolve(instance, form,
             _modelService.WorkflowDefinitions[instance.WorkflowDefinition]), form, form.Name);
 

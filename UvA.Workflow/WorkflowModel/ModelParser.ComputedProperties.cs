@@ -16,11 +16,24 @@ public partial class ModelParser
             Visit(property);
 
         foreach (var property in definition.Properties)
-        foreach (var source in definition.GetSourceLookups(property.Conditions.SelectMany(c => c.Properties))
-                     .OfType<PropertyLookup>().SelectMany(lookup => lookup.Parts).Distinct())
         {
-            var dependents = definition.Properties.GetOrDefault(source)?.DependentQuestions;
-            if (dependents != null && !dependents.Contains(property)) dependents.Add(property);
+            try
+            {
+                foreach (var source in definition
+                             .GetSourceLookups(property.Conditions.SelectMany(c => c.Properties))
+                             .OfType<PropertyLookup>().SelectMany(lookup => lookup.Parts).Distinct())
+                {
+                    var dependents = definition.Properties.GetOrDefault(source)?.DependentQuestions;
+                    if (dependents != null && !dependents.Contains(property)) dependents.Add(property);
+                }
+            }
+            catch (Exception ex) when (ex is NullReferenceException or InvalidOperationException)
+            {
+                throw new Exception(
+                    $"Property '{property.Name}' in '{definition.Name}' has an invalid condition (unresolved named reference or empty logical child). " +
+                    "Check condition/validation blocks and value-set entry conditions.",
+                    ex);
+            }
         }
 
         void Visit(PropertyDefinition property)

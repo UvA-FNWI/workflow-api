@@ -37,7 +37,7 @@ public class ScreensControllerTests : ControllerTestsBase
                     { ["_id"] = ObjectId.GenerateNewId() }
             ]);
 
-        var result = await controller.GetScreenData("Project", "Derived", _ct);
+        var result = await controller.GetScreenData("Project", "Derived", null, _ct);
 
         var data = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(2, Assert.Single(data.Rows).Values[Assert.Single(data.Columns).Id]);
@@ -52,7 +52,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles([], "Project", "Derived",
             [new() { ["_id"] = ObjectId.GenerateNewId() }]);
 
-        var result = await controller.GetScreenData("Project", "Derived", _ct);
+        var result = await controller.GetScreenData("Project", "Derived", null, _ct);
         var data = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(0, Assert.Single(data.Rows).Values[Assert.Single(data.Columns).Id]);
     }
@@ -67,7 +67,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles(["Student"], workflowDefinition, screenName);
 
         // Act
-        var result = await controller.GetScreenData(workflowDefinition, screenName, _ct);
+        var result = await controller.GetScreenData(workflowDefinition, screenName, null, _ct);
 
         //Assert
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -114,7 +114,7 @@ public class ScreensControllerTests : ControllerTestsBase
             new Dictionary<string, BsonValue> { ["CurrentStep"] = "Start" }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var column = Assert.Single(response.Columns, column => column.ColumnType == ColumnType.CurrentStep);
@@ -148,7 +148,7 @@ public class ScreensControllerTests : ControllerTestsBase
             new BulkAction { Action = "First", Label = "First", Icon = new Icon { Type = "send-line" } }
         ];
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var dto = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(["Second", "First"], dto.BulkActions!.Select(action => action.Action));
@@ -166,7 +166,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles(["Student"], workflowDefinition, screenName);
 
         // Act
-        var result = await controller.GetScreenData(workflowDefinition, screenName, _ct);
+        var result = await controller.GetScreenData(workflowDefinition, screenName, null, _ct);
 
         //Assert
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -202,7 +202,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var controller = BuildControllerWithRoles(["Student"], "Project", rows:
             [new() { ["_id"] = "child", ["CurrentStep"] = "Start" }]);
 
-        var result = await controller.GetScreenData(definition.Name, "GroupedChildren", _ct);
+        var result = await controller.GetScreenData(definition.Name, "GroupedChildren", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal("child", Assert.Single(Assert.Single(response.Groups!).Rows).Id);
@@ -233,7 +233,7 @@ public class ScreensControllerTests : ControllerTestsBase
             new Dictionary<string, BsonValue> { ["_id"] = "running", ["CurrentStep"] = "Start", ["EC"] = 30 }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var groups = Assert.IsType<ScreenGroupDto[]>(response.Groups);
@@ -270,7 +270,7 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var progressColumn = response.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
@@ -326,7 +326,7 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var column = response.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
@@ -365,7 +365,7 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var progressColumn = response.Columns.Single(column => column.ColumnType == ColumnType.CurrentStep);
@@ -373,6 +373,33 @@ public class ScreensControllerTests : ControllerTestsBase
         var progress = Assert.IsType<ProgressInformationDto>(row.Values[progressColumn.Id]);
         Assert.Equal("Writing proposal", progress.Text.En);
         Assert.Equal(StatusColor.Green, progress.Color);
+    }
+
+    [Fact]
+    public async Task Screens_GetScreenData_WithParentId_UsesParentScopedQuery()
+    {
+        const string parentId = "parent-1";
+        const string workflowDefinition = "Context";
+        const string screenName = "Default";
+
+        var controller = BuildControllerWithRoles(["Student"], workflowDefinition, screenName);
+        MockEmptyRelatedInstanceLookups();
+        _workflowInstanceRepoMock
+            .Setup(r => r.GetAllByParentId(parentId, workflowDefinition,
+                It.IsAny<Dictionary<string, string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Dictionary<string, BsonValue> { ["CurrentStep"] = "Start" }
+            ]);
+
+        var result = await controller.GetScreenData(workflowDefinition, screenName, parentId, _ct);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var screenData = Assert.IsType<ScreenDataDto>(ok.Value);
+        Assert.Single(screenData.Rows);
+        _workflowInstanceRepoMock.Verify(
+            r => r.GetAllByParentId(parentId, workflowDefinition,
+                It.IsAny<Dictionary<string, string>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     private ScreensController BuildControllerWithRoles(

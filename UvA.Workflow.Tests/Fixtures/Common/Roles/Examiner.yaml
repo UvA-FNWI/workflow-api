@@ -5,3 +5,4 @@ title:
   nl: Examinator
 actions:
   - type: View
+  - type: ExportInstancePdf

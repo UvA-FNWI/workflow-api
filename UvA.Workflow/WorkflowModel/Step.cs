@@ -66,6 +66,12 @@ public record Icon
     public StatusColor Color { get; init; } = StatusColor.Red;
 }
 
+public class StepHeaderStatusEntry : ConditionalOption
+{
+    public StepHeaderPillType Type { get; set; }
+    public BilingualString? Label { get; set; }
+}
+
 public class ProgressInformation : ConditionalOption
 {
     public StatusColor? Color { get; init; }
@@ -177,6 +183,11 @@ public class Step : INamed, IDeclaredKeys, ITemplateConsumer
     /// </summary>
     public string Name { get; set; } = null!;
 
+    /// <summary>
+    /// Dossier / PDF section id; defaults to <see cref="SectionGroups.DefaultId"/> when omitted.
+    /// </summary>
+    public string? Group { get; set; }
+
     /// <summary>Displays a step owned by a referenced instance, retaining local ordering.</summary>
     public StepImport? Import { get; set; }
 
@@ -189,6 +200,12 @@ public class Step : INamed, IDeclaredKeys, ITemplateConsumer
     /// The progress information about the step
     /// </summary>
     public List<ProgressInformation> Progress { get; set; } = [];
+
+    /// <summary>
+    /// YAML shorthand for <see cref="Progress"/> rows that only define a header pill.
+    /// Normalized into <see cref="Progress"/> during model preprocessing.
+    /// </summary>
+    public List<StepHeaderStatusEntry>? HeaderStatus { get; set; }
 
     /// <summary>
     /// Determines whether assessment results are shown in the step

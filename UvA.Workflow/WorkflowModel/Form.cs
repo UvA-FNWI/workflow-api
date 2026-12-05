@@ -32,9 +32,20 @@ public class Page : INamed
     public BilingualString? Title { get; set; }
 
     /// <summary>
+    /// Localized introduction text at the start of the page.
+    /// </summary>
+    public BilingualString? Introduction { get; set; }
+
+    /// <summary>
     /// Layout of the page. Condensed will show the questions in a table
     /// </summary>
     public PageLayout Layout { get; set; }
+
+    /// <summary>
+    /// Legacy property names to include on the page (resolved to <see cref="PageElements"/>).
+    /// </summary>
+    [YamlMember(Alias = "fields")]
+    public string[] FieldNames { get; set; } = [];
 
     /// <summary>
     /// List of page elements

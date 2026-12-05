@@ -80,7 +80,8 @@ public abstract class PropertyDefinition : INamed
     public string? Expression { get; set; }
 
     [YamlIgnore] public bool IsComputed => Expression != null;
-    [YamlIgnore] public Expression? ComputedExpression => ExpressionParser.Parse(Expression);
+    [YamlIgnore] internal Expression? BoundComputedExpression { get; set; }
+    [YamlIgnore] public Expression? ComputedExpression => BoundComputedExpression ?? ExpressionParser.Parse(Expression);
 
     public void EnsureWritable()
     {
@@ -153,6 +154,12 @@ public abstract class PropertyDefinition : INamed
     /// When the entity has <c>messages.fields: false</c>, <c>true</c> opts this field in.
     /// </summary>
     public bool? Messages { get; set; }
+
+    /// <summary>Optional form control layout metadata (for example choice layout on string fields).</summary>
+    public Dictionary<string, object>? Layout { get; set; }
+
+    /// <summary>Inline choice list on a property (often used with a choice layout on string fields).</summary>
+    public List<Choice>? Values { get; set; }
 }
 
 /// <summary>Property with a numeric value that can contribute to assessment calculations.</summary>
@@ -258,9 +265,6 @@ public class ChoicePropertyDefinition : WeightedPropertyDefinition
 {
     public override DataType DataType => DataType.Choice;
 
-    /// <summary>Values for a choice property.</summary>
-    public List<Choice>? Values { get; set; }
-
     /// <summary>Sorting inherited from the referenced value set.</summary>
     [YamlIgnore]
     public ValueSetSorting? Sorting { get; set; }
@@ -288,6 +292,9 @@ public class ReferencePropertyDefinition : WorkflowPropertyDefinition
 
     /// <summary>Control for reference selection; omitted to use the default control.</summary>
     public ChoiceControl? Control { get; set; }
+
+    /// <summary>Roles inherited from the referenced instance.</summary>
+    public string[] InheritedRoles { get; set; } = [];
 
     /// <summary>Condition used for filtering reference choices.</summary>
     public Condition? Filter { get; set; }

@@ -367,7 +367,8 @@ internal sealed class LinkedStepApiSetup
         var layouts = new Mock<IMailLayoutResolver>();
         layouts.Setup(service => service.Resolve(It.IsAny<string?>())).Returns(Mock.Of<IMailLayout>());
         Instances = new InstanceService(Core.Repository.Object, Core.Model, Users.Object, Rights,
-            UnitTestsHelpers.CreateMailBuilder(layouts.Object), Core.Enricher, Core.Resolver);
+            UnitTestsHelpers.CreateMailBuilder(layouts.Object), Core.Enricher, Core.Resolver,
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var events = new Mock<IInstanceEventRepository>();
         events.Setup(service =>
                 service.GetEventLogEntriesForInstance(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -380,6 +381,7 @@ internal sealed class LinkedStepApiSetup
             Instances, Rights, Core.Model);
         Factory = new WorkflowInstanceDtoFactory(Instances, Core.Model, submissions, Rights,
             new StepVersionService(Core.Model), new StepProgressResolver(Core.Model), workflows,
+            new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
             NullLogger<WorkflowInstanceDtoFactory>.Instance, undo);
     }
 }

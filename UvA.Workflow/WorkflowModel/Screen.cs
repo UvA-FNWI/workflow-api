@@ -11,12 +11,58 @@ public class Screen : INamed, IDeclaredKeys
     public string Name { get; set; } = null!;
 
     /// <summary>
+    /// Workflow definition whose instances this screen lists. Defaults to the owning definition.
+    /// </summary>
+    public string? WorkflowDefinition { get; set; }
+
+    /// <summary>
+    /// Parent-scoped related-screen marker; such screens are omitted from the register overview hub.
+    /// </summary>
+    public string? Relation { get; set; }
+
+    /// <summary>
+    /// User-facing title for overview navigation and the screen page heading.
+    /// </summary>
+    public BilingualString? Title { get; set; }
+
+    /// <summary>
+    /// Optional subtitle shown on the overview list.
+    /// </summary>
+    public BilingualString? Description { get; set; }
+
+    /// <summary>
+    /// Sort order when multiple screens from the same workflow appear on the overview.
+    /// </summary>
+    public int? Index { get; set; }
+
+    /// <summary>
+    /// Overview / dossier section id; defaults to <see cref="SectionGroups.DefaultId"/> when omitted.
+    /// </summary>
+    public string? Group { get; set; }
+
+    /// <summary>
+    /// Optional condition for showing this screen in overview navigation.
+    /// </summary>
+    public Condition? Condition { get; set; }
+
+    /// <summary>
     /// List of columns to display on this screen
     /// </summary>
     public Column[] Columns { get; set; } = [];
 
     /// <summary>
-    /// Optional grouping configuration for screen data
+    /// Property values applied when creating an instance from this screen.
+    /// </summary>
+    public Dictionary<string, string>? Defaults { get; set; }
+
+    /// <summary>
+    /// When a related-screen request supplies parentId, list instances that share this
+    /// property with that instance instead of children by ParentId.
+    /// </summary>
+    public string? MatchProperty { get; set; }
+
+    /// <summary>
+    /// Optional grouping configuration for grouping screen data by steps
     /// </summary>
     public ScreenGrouping? Grouping { get; set; }
 

@@ -10,6 +10,7 @@ using UvA.Workflow.Notifications;
 using UvA.Workflow.Persistence;
 using UvA.Workflow.Tests.Builders;
 using UvA.Workflow.Tests.Controllers.Helpers;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
 
 namespace UvA.Workflow.Tests.Controllers;
@@ -34,7 +35,8 @@ public class WorkflowInstancesControllerTests : ControllerTestsBase
             null!,
             undoService!,
             _mailLogRepositoryMock.Object,
-            null!);
+            null!,
+            Mock.Of<IFunctionAssignmentStepCompletion>());
 
     private void MockInstances(params Dictionary<string, BsonValue>[] rows)
         => _workflowInstanceRepoMock

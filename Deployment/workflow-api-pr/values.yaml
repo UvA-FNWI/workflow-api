@@ -78,6 +78,7 @@ apiPaths:
   - /Messages
   - /Steps
   - /Import
+  - /Pdf
   - /Schemas
   - /oidc
   - /signin-oidc

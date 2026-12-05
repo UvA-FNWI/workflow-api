@@ -80,13 +80,11 @@ public class PropertySchemaTests
     [InlineData("Country", "\"values\": [], \"control\": {\"type\": \"RadioList\"}")]
     [InlineData("Country", "\"values\": [], \"multiline\": true")]
     [InlineData("Country", "\"values\": [], \"control\": \"Email\"")]
-    [InlineData("String", "\"values\": [{\"name\": \"NL\"}]")]
     [InlineData("Country", "\"maximumSize\": 1000")]
     [InlineData("String", "\"prefix\": \"report_\"")]
     [InlineData("File", "\"allowedTypes\": null")]
     [InlineData("File", "\"maximumSize\": null")]
     [InlineData("File", "\"fileSettings\": {\"allowedTypes\": [\"pdf\"]}")]
-    [InlineData("Country", "\"values\": [], \"filter\": \"Title\"")]
     [InlineData("Assessment", "\"control\": \"Modal\", \"inheritRole\": true")]
     [InlineData("[Context]", "\"control\": \"RadioList\", \"inheritRole\": true")]
     [InlineData("String", "\"inheritRole\": true")]
@@ -126,10 +124,9 @@ public class PropertySchemaTests
         Assert.DoesNotContain("inheritedRoles", user.Properties.Keys);
         var reference = schema.Definitions[nameof(ReferencePropertyDefinition)];
         Assert.DoesNotContain("inheritRole", reference.Properties.Keys);
-        Assert.DoesNotContain("inheritedRoles", reference.Properties.Keys);
+        Assert.Contains("inheritedRoles", reference.Properties.Keys);
 
         var text = schema.Definitions[nameof(StringPropertyDefinition)];
-        Assert.DoesNotContain("layout", text.Properties.Keys);
         Assert.DoesNotContain("variant", text.Properties.Keys);
         Assert.DoesNotContain("multiline", text.Properties.Keys);
         Assert.DoesNotContain("allowAttachments", text.Properties.Keys);

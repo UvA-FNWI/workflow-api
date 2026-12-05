@@ -43,7 +43,8 @@ public class SubmissionDtoFactoryChangeTests
             rightsService, mailBuilder,
             new WorkflowContextEnricher(workflowInstanceRepoMock.Object, modelService, assessmentService),
             UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService,
-                workflowInstanceRepoMock.Object));
+                workflowInstanceRepoMock.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         return new SubmissionDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config), modelService,
             instanceService, rightsService, userService);
     }

@@ -1,0 +1,19 @@
+ui:
+  overview:
+    title:
+      en: Registers
+      nl: Registers
+    noAccess:
+      en: No access
+      nl: Geen toegang
+  groups:
+    general:
+      title:
+        en: General
+        nl: Algemeen
+      order: 0
+    security:
+      title:
+        en: Security
+        nl: Beveiliging
+      order: 1

@@ -48,8 +48,12 @@ public class AnswerService(
         var (instance, submissionState, form, _) =
             await workflowInstanceService.GetSubmissionContext(instanceId, submissionId, null, ct);
 
-        // Get the propertyDefinition
-        var question = modelService.GetProperty(instance, form.PropertyName, questionName);
+        var pathParts = new List<string?>();
+        if (form.PropertyName != null)
+            pathParts.Add(form.PropertyName);
+        pathParts.AddRange(questionName.Split('.', StringSplitOptions.RemoveEmptyEntries));
+
+        var question = modelService.GetProperty(instance, pathParts.ToArray());
         if (question == null)
             throw new EntityNotFoundException("PropertyDefinition", questionName);
 

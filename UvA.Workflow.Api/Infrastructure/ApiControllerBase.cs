@@ -24,6 +24,9 @@ public abstract class ApiControllerBase : ControllerBase
     protected ObjectResult Forbidden(object? details = null) =>
         Error(HttpStatusCode.Forbidden, "Forbidden", "Access forbidden", details);
 
+    protected ObjectResult Gone(string code, string message, object? details = null) =>
+        Error(HttpStatusCode.Gone, code, message, details);
+
     private ObjectResult Error(HttpStatusCode statusCode, string code, string message, object? details = null)
         => new(new Error(code, message, details))
         {

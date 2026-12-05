@@ -32,6 +32,8 @@ public interface IUserService
 
     Task<IEnumerable<string>> GetRolesOfCurrentUser(CancellationToken ct = default);
 
+    void InvalidateRoles(string userName);
+
     /// <summary>
     /// Adds a new user or updates an existing user in the repository. If the user does not exist,
     /// it creates a new user with the provided details. If the user exists, it updates the user's

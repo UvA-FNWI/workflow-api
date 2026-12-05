@@ -40,6 +40,7 @@ public class ActionsControllerTests : ControllerTestsBase
                 new StepVersionService(_modelService),
                 new StepProgressResolver(_modelService),
                 _workflowInstanceService,
+                new FunctionAssignmentStaffResolver(Mock.Of<IFunctionAssignmentStore>()),
                 _loggerFactory.CreateLogger<WorkflowInstanceDtoFactory>(),
                 _undoService);
     }
@@ -372,7 +373,7 @@ public class ActionsControllerTests : ControllerTestsBase
         var controller =
             new ActionsController(_workflowInstanceRepoMock.Object, _userServiceMock.Object, _rightsService,
                 new ActionExecutionService(_effectService, _jobService, _instanceService, _modelService),
-                _workflowInstanceDtoFactory);
+                _effectService, _workflowInstanceDtoFactory, _instanceService, _workflowInstanceService);
 
         return (controller, instance);
     }

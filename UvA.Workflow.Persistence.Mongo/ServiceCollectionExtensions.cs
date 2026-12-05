@@ -1,5 +1,6 @@
 using UvA.Workflow.Migrations;
 using UvA.Workflow.Organizations;
+using UvA.Workflow.Users;
 
 namespace UvA.Workflow.Persistence.Mongo;
 
@@ -27,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IInstanceJournalService, InstanceJournalService>();
         services.AddScoped<IMailLogRepository, MailLogRepository>();
         services.AddScoped<IMigrationRepository, MigrationRepository>();
+        services.AddScoped<ISystemAdminGrantStore, SystemAdminGrantStore>();
 
         return services;
     }

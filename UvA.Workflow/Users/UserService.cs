@@ -73,7 +73,8 @@ public abstract class UserServiceBase(IUserRepository userRepository, IMemoryCac
                 user.ProviderKey = providerKey;
             }
 
-            if (organization != null && user.Organization == null)
+            if (organization != null &&
+                !string.Equals(user.Organization?.Name, organization.Name, StringComparison.Ordinal))
             {
                 changed = true;
                 user.Organization = organization;
@@ -153,13 +154,15 @@ public class UserService(
     IEnumerable<IUserSearchSource> userSearchSources,
     IWorkflowInstanceRepository instanceRepository,
     ModelService modelService,
-    ILogger<UserService> logger
+    ILogger<UserService> logger,
+    FunctionAssignmentUserDirectory? catalogueDirectory = null
 ) : UserServiceBase(userRepository, cache), IUserService
 {
     private readonly IMemoryCache _cache = cache;
     private readonly IReadOnlyList<IUserDirectory> _userDirectories = userDirectories.ToList();
     private readonly IReadOnlyList<IUserSearchSource> _userSearchSources = userSearchSources.ToList();
-    private static string GetCacheKeyForRoles(string userName) => $"roles:{userName}";
+    private readonly FunctionAssignmentUserDirectory? _catalogueDirectory = catalogueDirectory;
+    private static string GetCacheKeyForRoles(string userName) => $"roles:{userName.ToLowerInvariant()}";
     private static TimeSpan RolesCacheExpiration => TimeSpan.FromMinutes(15);
 
     /// <summary>
@@ -218,10 +221,24 @@ public class UserService(
                     user.UserName, user.ProviderKey);
                 roles = [];
             }
+
+            if (_catalogueDirectory != null)
+            {
+                var catalogueRoles = (await _catalogueDirectory.GetRoles(user, ct)).ToArray();
+                if (catalogueRoles.Length > 0)
+                    roles = roles.Concat(catalogueRoles).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
         }
 
         _cache.Set(cacheKey, roles, RolesCacheExpiration);
         return roles;
+    }
+
+    public void InvalidateRoles(string userName)
+    {
+        if (string.IsNullOrWhiteSpace(userName))
+            return;
+        _cache.Remove(GetCacheKeyForRoles(userName));
     }
 
     /// <summary>

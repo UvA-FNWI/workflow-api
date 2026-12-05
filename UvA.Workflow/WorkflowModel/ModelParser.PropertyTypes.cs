@@ -1,3 +1,4 @@
+using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace UvA.Workflow.WorkflowModel;
@@ -35,6 +36,7 @@ public partial class ModelParser
 
         return new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
+            .WithTypeConverter(new ConditionYamlConverter())
             .WithDuplicateKeyChecking()
             .WithTypeDiscriminatingNodeDeserializer(options =>
             {

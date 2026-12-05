@@ -18,7 +18,8 @@ public class ScreenDataService(
     /// the rows are partitioned into groups by condition or current workflow step (and the flat row list
     /// is left empty); otherwise a flat row list is returned.
     /// </summary>
-    public async Task<ScreenDataDto> GetScreenData(string screenName, string workflowDefinition, CancellationToken ct)
+    public async Task<ScreenDataDto> GetScreenData(string screenName, string workflowDefinition, CancellationToken ct,
+        string? parentId = null)
     {
         // Get the screen definition
         var screen = GetScreen(screenName, workflowDefinition);
@@ -26,10 +27,13 @@ public class ScreenDataService(
             throw new ArgumentException($"Screen '{screenName}' not found for entity type '{workflowDefinition}'");
         var definition = modelService.WorkflowDefinitions[workflowDefinition];
 
-        var canCreateInstance = await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
+        var canCreateInstance = parentId != null
+            ? await CanCreateRelatedOnParent(parentId, workflowDefinition, ct)
+            : await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
 
-        // Build projection based on screen columns
-        var contexts = await LoadData(screen, definition, ct);
+        var contexts = parentId != null
+            ? await LoadParentScopedData(screen, workflowDefinition, ct, parentId)
+            : await LoadData(screen, definition, ct);
         var viewableSources = await StepProgressResolver.GetViewableSources(contexts, rightsService);
 
         // Process the data and apply templates/expressions
@@ -181,6 +185,107 @@ public class ScreenDataService(
             user.DisplayName,
             [relatedUser.DisplayTitle],
             user.Organization?.Name));
+    }
+
+    private async Task<List<ObjectContext>> LoadParentScopedData(Screen screen, string workflowDefinition,
+        CancellationToken ct, string? parentId)
+    {
+        var listWorkflowDefinition = screen.WorkflowDefinition ?? workflowDefinition;
+        var definition = modelService.WorkflowDefinitions[listWorkflowDefinition];
+        var hasProgressColumn = screen.Columns.Any(column => column.Type == ColumnType.CurrentStep);
+        var progressLookups = hasProgressColumn
+            ? definition.ProgressLookups.ToArray()
+            : [];
+
+        var projection = BuildProjection(screen.Columns, listWorkflowDefinition, progressLookups);
+        projection.TryAdd("CurrentStep", "$CurrentStep");
+        projection.TryAdd("Events", "$Events");
+        if (!string.IsNullOrEmpty(screen.MatchProperty))
+        {
+            var matchKey = screen.MatchProperty.Split('.')[0];
+            projection.TryAdd(matchKey, definition.GetKey(matchKey));
+        }
+
+        List<Dictionary<string, BsonValue>> rawData;
+        if (parentId != null && !string.IsNullOrEmpty(screen.MatchProperty))
+        {
+            var parent = await repository.GetById(parentId, ct);
+            if (parent == null)
+                return [];
+
+            var parentContext = (await instanceService.ResolveContexts([parent], ct)).Values.First();
+            var matchValue = parentContext.Get(screen.MatchProperty);
+            var matchKey = screen.MatchProperty.Split('.')[0];
+
+            var authorizationFilter =
+                await instanceAuthorizationFilterService.BuildAuthorizationFilter(listWorkflowDefinition,
+                    RoleAction.View, ct);
+            rawData = await repository.GetAllByType(listWorkflowDefinition, projection, authorizationFilter, ct);
+            rawData = rawData
+                .Where(row => RowMatchesProperty(row, matchKey, matchValue) &&
+                              !string.Equals(row.GetValueOrDefault("_id")?.ToString(), parentId,
+                                  StringComparison.Ordinal))
+                .ToList();
+        }
+        else if (parentId != null)
+        {
+            rawData = await repository.GetAllByParentId(parentId, listWorkflowDefinition, projection, ct);
+        }
+        else
+        {
+            var authorizationFilter =
+                await instanceAuthorizationFilterService.BuildAuthorizationFilter(listWorkflowDefinition,
+                    RoleAction.View, ct);
+            rawData = await repository.GetAllByType(listWorkflowDefinition, projection, authorizationFilter, ct);
+        }
+
+        var contexts = rawData.Select(row => modelService.CreateContext(listWorkflowDefinition, row)).ToList();
+        if (definition.GroupChildScreens)
+        {
+            foreach (var context in contexts)
+                context.Values["Type"] = listWorkflowDefinition;
+        }
+
+        var lookups = screen.Columns.SelectMany(c => c.Properties).Concat(progressLookups).ToArray();
+        await instanceService.Enrich(definition, contexts, lookups, ct, false);
+        return contexts;
+    }
+
+    private static bool RowMatchesProperty(Dictionary<string, BsonValue> row, string propertyKey, object? expected)
+    {
+        if (expected == null || !row.TryGetValue(propertyKey, out var actual))
+            return false;
+
+        var expectedKey = NormalizePropertyMatchValue(expected);
+        var actualKey = NormalizePropertyMatchValue(actual);
+        if (expectedKey == null || actualKey == null)
+            return false;
+
+        return string.Equals(actualKey, expectedKey, StringComparison.Ordinal);
+    }
+
+    private static string? NormalizePropertyMatchValue(object? value)
+    {
+        if (value == null)
+            return null;
+
+        if (value is BsonValue bson)
+            value = bson.IsBsonDocument ? bson.AsBsonDocument : BsonTypeMapper.MapToDotNetValue(bson);
+
+        switch (value)
+        {
+            case InstanceUser user:
+                return user.UserName;
+            case User user:
+                return user.UserName;
+            case BsonDocument document when document.TryGetValue("UserName", out var userName) &&
+                                            userName.IsString:
+                return userName.AsString;
+            case IDictionary<string, object> map when map.TryGetValue("UserName", out var userNameObj):
+                return userNameObj?.ToString();
+            default:
+                return value.ToString();
+        }
     }
 
     private async Task<List<ObjectContext>> LoadData(Screen screen, WorkflowDefinition workflowDefinition,
@@ -335,5 +440,18 @@ public class ScreenDataService(
         }
 
         return mapping;
+    }
+
+    private async Task<bool> CanCreateRelatedOnParent(string parentId, string childWorkflowDefinition,
+        CancellationToken ct)
+    {
+        var parent = await repository.GetById(parentId, ct);
+        if (parent == null)
+            return false;
+
+        var allowedCreates = await instanceService.GetAllowedActions(parent, ct);
+        return allowedCreates.Any(action =>
+            action.Action.Type == RoleAction.CreateRelatedInstance &&
+            action.WorkflowDefinition?.Name == childWorkflowDefinition);
     }
 }

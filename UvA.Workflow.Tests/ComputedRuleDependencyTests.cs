@@ -1,6 +1,7 @@
 using MongoDB.Bson;
 using Moq;
 using UvA.Workflow.Infrastructure;
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -38,7 +39,8 @@ public class ComputedRuleDependencyTests
         target["Finished"] = finished;
         var service = new InstanceService(repository.Object, model, null!, null!, null!,
             new WorkflowContextEnricher(repository.Object, model, null!),
-            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object));
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object),
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
 
         await service.UpdateCurrentStep(instance, default);
 
@@ -143,7 +145,8 @@ public class ComputedRuleDependencyTests
         Assert.False(await rights.Can(instance, RoleAction.Edit));
         var context = await new InstanceService(repository.Object, model, null!, null!, null!,
                 new WorkflowContextEnricher(repository.Object, model, null!),
-                UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object))
+                UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object),
+                UnitTestsHelpers.CreateMessageThreadCountEnricher())
             .CreateContext(instance, model.WorkflowDefinitions["Project"].PermissionAndStepLookups);
         Assert.True(context.Get("MatchesTarget") as bool?);
         Assert.False(context.Get("AliasBlocked") as bool?);
@@ -293,7 +296,8 @@ public class ComputedRuleDependencyTests
         Assert.Equal(!blocked, await rights.Can(instance, RoleAction.Edit));
         var context = await new InstanceService(repository.Object, model, null!, null!, null!,
                 new WorkflowContextEnricher(repository.Object, model, null!),
-                UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object))
+                UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object),
+                UnitTestsHelpers.CreateMessageThreadCountEnricher())
             .CreateContext(instance, model.WorkflowDefinitions["Project"].PermissionAndStepLookups);
         Assert.True(context.Get("HasSecond") as bool?);
     }

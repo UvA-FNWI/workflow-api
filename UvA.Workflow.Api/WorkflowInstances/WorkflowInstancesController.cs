@@ -8,6 +8,7 @@ using UvA.Workflow.Events;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Submissions;
+using UvA.Workflow.Users;
 
 namespace UvA.Workflow.Api.WorkflowInstances;
 
@@ -25,7 +26,8 @@ public class WorkflowInstancesController(
     IEduIdUserService eduIdUserService,
     UndoService undoService,
     IMailLogRepository mailLogRepository,
-    InstanceHistoryDtoFactory instanceHistoryDtoFactory
+    InstanceHistoryDtoFactory instanceHistoryDtoFactory,
+    IFunctionAssignmentStepCompletion functionAssignmentStepCompletion
 ) : ApiControllerBase
 {
     [Authorize(AuthenticationSchemes = WorkflowAuthenticationDefaults.AnyScheme)]
@@ -35,11 +37,6 @@ public class WorkflowInstancesController(
     {
         var user = await userService.GetCurrentUser(ct);
         if (user == null) return Unauthorized();
-        var actions = input.ParentId == null
-            ? await rightsService.GetAllowedActions(input.WorkflowDefinition, RoleAction.CreateInstance)
-            : [];
-        if (actions.Length == 0)
-            return Forbid();
 
         var initial = input.InitialProperties?.ToDictionary(k => k.Key, BsonValue (_) => BsonNull.Value);
         if (initial != null)
@@ -55,15 +52,38 @@ public class WorkflowInstancesController(
             }
         }
 
-        var instance = await workflowInstanceService.Create(
-            input.WorkflowDefinition,
-            user,
-            ct,
-            actions.FirstOrDefault(a => a.UserProperty != null)?.UserProperty,
-            input.ParentId,
-            initial
-        );
+        WorkflowInstance instance;
+        if (input.ParentId == null)
+        {
+            var actions = await rightsService.GetAllowedActions(input.WorkflowDefinition, RoleAction.CreateInstance);
+            if (actions.Length == 0)
+                return Forbid();
 
+            instance = await workflowInstanceService.Create(
+                input.WorkflowDefinition,
+                user,
+                ct,
+                actions.FirstOrDefault(a => a.UserProperty != null)?.UserProperty,
+                parentId: null,
+                initial);
+        }
+        else
+        {
+            var parent = await repository.GetById(input.ParentId, ct);
+            if (parent == null)
+                return WorkflowInstanceNotFound;
+
+            var allowedCreates = await instanceService.GetAllowedActions(parent, ct);
+            var createAction = allowedCreates.FirstOrDefault(a =>
+                a.Action.Type == RoleAction.CreateRelatedInstance &&
+                a.WorkflowDefinition?.Name == input.WorkflowDefinition);
+            if (createAction?.WorkflowDefinition == null)
+                return Forbid();
+
+            instance = await workflowInstanceService.CreateRelated(parent, createAction, user, ct, initial);
+        }
+
+        await functionAssignmentStepCompletion.TryCompleteAssignmentStepAsync(instance, user, ct);
         await instanceService.UpdateCurrentStep(instance, ct);
 
         var result = await workflowInstanceDtoFactory.Create(instance, ct);
@@ -97,6 +117,8 @@ public class WorkflowInstancesController(
             return Forbidden();
 
         // Make sure the instance is in the right step before returning it
+        var viewer = await userService.GetCurrentUser(ct);
+        await functionAssignmentStepCompletion.TryCompleteAssignmentStepAsync(instance, viewer, ct);
         await instanceService.UpdateCurrentStep(instance, ct);
 
         var result = await workflowInstanceDtoFactory.Create(instance, ct, includeFieldMessages: version == null);
@@ -534,7 +556,12 @@ public class WorkflowInstancesController(
             var newValue = await answerConversionService.ConvertToValue(value, propertyDefinition, ct);
             var pathParts = property.Split('.');
             if (propertyDefinition.IsArray)
+            {
+                if (ContainsRelatedUser(instance.GetProperty(pathParts), RelatedUserId(newValue)))
+                    return BadRequest("UserAlreadyAssigned", "User is already assigned to this role");
+
                 await workflowInstanceService.AppendPropertyValue(instance, pathParts, newValue, ct);
+            }
             else
                 await answerService.SavePropertyValue(instance, pathParts, propertyDefinition, newValue,
                     shouldLog: true, ct);
@@ -586,7 +613,8 @@ public class WorkflowInstancesController(
                 return NoContent();
 
             var remaining = new BsonArray(users.Where(user => !IsRequestedUser(user)));
-            newValue = remaining.Count == 0 ? BsonNull.Value : remaining;
+            // Keep an empty array so a later $push assign works (Mongo rejects $push on null).
+            newValue = remaining.Count == 0 ? new BsonArray() : remaining;
         }
         else
         {
@@ -644,5 +672,18 @@ public class WorkflowInstancesController(
                 .FirstOrDefault(relatedUser => relatedUser.Property == property)?.PropertyDefinition
             is { DataType: DataType.User } definition
             ? definition
+            : null;
+
+    private static bool ContainsRelatedUser(BsonValue? currentValue, string? userId)
+    {
+        if (userId == null || currentValue is not BsonArray users)
+            return false;
+
+        return users.Any(user => RelatedUserId(user) == userId);
+    }
+
+    private static string? RelatedUserId(BsonValue? value) =>
+        value is BsonDocument user
+            ? user.GetValue("_id", BsonNull.Value).ToString()
             : null;
 }

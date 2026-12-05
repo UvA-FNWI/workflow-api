@@ -14,7 +14,10 @@ using UvA.Workflow.Persistence;
 using UvA.Workflow.Persistence.Mongo;
 using UvA.Workflow.Users.DataNose;
 using UvA.Workflow.Users.EduId;
+using UvA.Workflow.Users.EntraId;
 using UvA.Workflow.Jobs;
+using UvA.Workflow.Pdf;
+using UvA.Workflow.Users;
 
 string corsPolicyName = "_CorsPolicy";
 
@@ -39,6 +42,7 @@ builder.Host.UseSerilog((context, services, configuration) =>
 var config = builder.Configuration;
 config.AddJsonFile("appsettings.local.json", true, true);
 builder.Services.AddWorkflowCore(builder.Configuration);
+builder.Services.AddScoped<PdfService>();
 builder.Services.AddWorkflowApiCore();
 builder.Services
     .AddControllers(opts => opts.Filters.Add<WorkflowVersionFilter>())
@@ -57,8 +61,16 @@ builder.Services.Configure<ConfiguredMigrationOptions>(
 builder.Services.AddWorkflowAuthenticationSelector(builder.Environment, builder.Configuration);
 builder.Services.AddWorkflowMongoPersistence(builder.Configuration);
 builder.Services.AddWorkflowGraphMail(builder.Configuration);
-builder.Services.AddWorkflowDataNoseUsers(builder.Configuration);
 builder.Services.AddWorkflowEduIdUsers(builder.Configuration);
+
+var userProvider = Environment.GetEnvironmentVariable("USERPROVIDER") ?? config["UserProvider"];
+if (EntraDirectoryKeys.IsSelected(userProvider))
+{
+    builder.Services.AddWorkflowEntraIdUsers(builder.Configuration);
+}
+else
+    builder.Services.AddWorkflowDataNoseUsers(builder.Configuration);
+
 builder.Services.AddWorkflowSurfConextAuthentication(builder.Configuration);
 builder.Services.AddWorkflowCanvasLtiAuthentication(builder.Configuration);
 builder.Services.AddWorkflowImportExport();
@@ -101,6 +113,7 @@ await app.Services.GetRequiredService<WorkflowConfigLoader>().LoadBaselineAsync(
 using var scope = app.Services.CreateScope();
 await scope.ServiceProvider.GetRequiredService<MongoDbIndexInitializer>().EnsureIndexes();
 await scope.ServiceProvider.GetRequiredService<InitializationService>().CreateSeedData();
+await scope.ServiceProvider.GetRequiredService<IFunctionAssignmentBootstrapService>().ApplyAsync();
 
 app.UseSwagger();
 app.UseSwaggerUI(c =>

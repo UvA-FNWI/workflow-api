@@ -96,7 +96,8 @@ public class WorkflowTests
                 mailBuilder,
                 new WorkflowContextEnricher(_instanceRepoMock.Object, _modelService, _assessmentService),
                 UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(_modelService,
-                    _instanceRepoMock.Object));
+                    _instanceRepoMock.Object),
+                UnitTestsHelpers.CreateMessageThreadCountEnricher());
         _eventService =
             new InstanceEventService(_eventRepoMock.Object, _instanceJournalServiceMock.Object, _instanceService);
         _userServiceMock.Setup(m => m.GetCurrentUser(It.IsAny<CancellationToken>()))
@@ -120,7 +121,8 @@ public class WorkflowTests
             _instanceService, Options.Create(new WorkerOptions { WorkerGroup = "test" }));
         _submissionService =
             new SubmissionService(_modelService, _instanceService,
-                _instanceJournalServiceMock.Object, _jobService, _effectService);
+                _instanceJournalServiceMock.Object, _jobService, _effectService,
+                UnitTestsHelpers.CreateMessageThreadCountEnricher());
         _answerConversionService = new AnswerConversionService(
             _userServiceMock.Object,
             _userRepoMock.Object);

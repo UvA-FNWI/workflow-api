@@ -145,7 +145,8 @@ public class LinkedStepWorkflowTests
         var layouts = new Mock<IMailLayoutResolver>();
         layouts.Setup(service => service.Resolve(It.IsAny<string?>())).Returns(Mock.Of<IMailLayout>());
         var instances = new InstanceService(repository.Object, model, users.Object, rights,
-            UnitTestsHelpers.CreateMailBuilder(layouts.Object), enricher, resolver);
+            UnitTestsHelpers.CreateMailBuilder(layouts.Object), enricher, resolver,
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var logs = new List<InstanceEventLogEntry>();
         events.Setup(repo => repo.AddOrUpdateEvent(It.IsAny<WorkflowInstance>(), It.IsAny<InstanceEvent>(),
                 It.IsAny<User>(), It.IsAny<CancellationToken>(), It.IsAny<string?>(), It.IsAny<OperationMetadata?>()))
@@ -186,7 +187,8 @@ public class LinkedStepWorkflowTests
         var jobsRepository = new Mock<IJobRepository>();
         var jobs = new JobService(effects, model, jobsRepository.Object, repository.Object, Mock.Of<IUserRepository>(),
             NullLogger<JobService>.Instance, instances, Options.Create(new WorkerOptions { WorkerGroup = "test" }));
-        var submissions = new SubmissionService(model, instances, Mock.Of<IInstanceJournalService>(), jobs, effects);
+        var submissions = new SubmissionService(model, instances, Mock.Of<IInstanceJournalService>(), jobs, effects,
+            UnitTestsHelpers.CreateMessageThreadCountEnricher());
         var results = new AssessmentsController(workflows, users.Object, repository.Object, assessments, instances,
             new AssessmentDtoFactory(new ArtifactTokenService(UnitTestsHelpers.TestS3Config), model, assessments,
                 instances),

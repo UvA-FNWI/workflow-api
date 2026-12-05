@@ -8,6 +8,7 @@ using UvA.Workflow.Api.WorkflowInstances;
 using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.Tests.Impersonation;
@@ -55,7 +56,8 @@ public class WorkflowInstancesControllerImpersonationTests
             repository,
             new InstanceService(repository, modelService, userService, rightsService, null!,
                 new WorkflowContextEnricher(repository, modelService, null!),
-                UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository)),
+                UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository),
+                UnitTestsHelpers.CreateMessageThreadCountEnricher()),
             null!,
             null!,
             modelService,
@@ -63,7 +65,8 @@ public class WorkflowInstancesControllerImpersonationTests
             null!,
             null!,
             null!,
-            null!
+            null!,
+            Mock.Of<IFunctionAssignmentStepCompletion>()
         );
 
         controller.ControllerContext = new ControllerContext
