@@ -263,6 +263,10 @@ public class AssessmentDtoFactory(
                 Weight = pr.Weight,
                 WeightedAverage = RoundToTwo(pr.WeightedAverage),
                 Sum = RoundToTwo(pr.Sum).Value,
+                Choice = pr.Choice?.QuestionNames.All(name =>
+                    questionStatuses.GetValueOrDefault(name)?.IsVisible == true) == true
+                    ? pr.Choice
+                    : null,
                 QuestionResults = pr.QuestionResults
                     .Where(qr => questionStatuses.GetValueOrDefault(qr.Name)?.IsVisible == true)
                     .Select(qr => new QuestionResult
