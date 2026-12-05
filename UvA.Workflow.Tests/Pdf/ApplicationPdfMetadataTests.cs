@@ -112,6 +112,54 @@ public class ApplicationPdfMetadataTests
     }
 
     [Fact]
+    public void Build_UsesPdfApprovalEventsFromDocumentVersionsConfig()
+    {
+        var spineAt = new DateTime(2026, 1, 2, 9, 0, 0, DateTimeKind.Utc);
+        var instance = new WorkflowInstance
+        {
+            WorkflowDefinition = "Application",
+            Events = new Dictionary<string, InstanceEvent>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Spine"] = new() { Date = spineAt },
+            }
+        };
+        var context = new ObjectContext(new Dictionary<ModelLookup, object?>
+        {
+            [(ModelLookup)"DocumentVersionLabel"] = "1.0",
+            [(ModelLookup)"StatusBadge"] = "Approved",
+        });
+        var definition = new WorkflowDefinition
+        {
+            Name = "Application",
+            Forms = [],
+            Events = [],
+            AllSteps =
+            [
+                new Step { Name = "Spine", Title = new BilingualString("Spine track", "Spoor wervel") }
+            ],
+            Steps =
+            [
+                new Step { Name = "Spine", Title = new BilingualString("Spine track", "Spoor wervel") }
+            ],
+            DocumentVersions = new DocumentVersionsConfiguration
+            {
+                PdfApprovalEvents = ["Spine", "Security"],
+            },
+        };
+
+        var metadata = ApplicationPdfMetadataBuilder.Build(
+            instance,
+            context,
+            definition,
+            new WorkflowInstanceHistory(null, []),
+            new Dictionary<string, User>());
+
+        var line = Assert.Single(metadata.ApprovalLines);
+        Assert.Equal("Spine track", line.Title.En);
+        Assert.Equal(spineAt, line.EventDate);
+    }
+
+    [Fact]
     public void BuildVersionHistory_PrefersStructuredRegisterOverLog()
     {
         var releasedAt = new DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc);

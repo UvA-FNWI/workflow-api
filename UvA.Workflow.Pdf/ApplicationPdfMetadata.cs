@@ -26,15 +26,6 @@ public record ApplicationPdfMetadata(
 
 public static class ApplicationPdfMetadataBuilder
 {
-    private static readonly string[] AssuranceEventIds =
-    [
-        "Spine",
-        "Security",
-        "Classification",
-        "Privacy",
-        "CisoAdvice",
-    ];
-
     private static readonly Regex ReleaseLogLine = new(
         @"^(?<version>(?:\d+)?\.\d+)\s*[—–-]\s*(?<note>.*)$",
         RegexOptions.Compiled);
@@ -46,10 +37,12 @@ public static class ApplicationPdfMetadataBuilder
         WorkflowInstanceHistory history,
         IReadOnlyDictionary<string, User> usersById)
     {
-        var versionLabel = context.Get("DocumentVersionLabel")?.ToString();
-        var status = context.Get("StatusBadge")?.ToString();
+        var settings = definition.DocumentVersions;
+        var versionLabel = context.Get(settings?.VersionLabelProperty ?? "DocumentVersionLabel")?.ToString();
+        var status = context.Get(settings?.StatusBadgeProperty ?? "StatusBadge")?.ToString();
 
-        var approvalLines = AssuranceEventIds
+        var approvalEventIds = settings?.PdfApprovalEvents ?? [];
+        var approvalLines = approvalEventIds
             .Select(eventId =>
             {
                 var date = instance.GetEventDate(eventId);
