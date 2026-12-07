@@ -76,7 +76,7 @@ public class Condition
     public static implicit operator Condition(string name) => new() { Name = name };
 
     [OnDeserialized]
-    protected virtual void ValidateParts()
+    private void ValidateParts()
     {
         IConditionPart?[] parts = [Value, And, Or, Event, Date, Deadline];
         if (parts.Count(part => part != null) > 1)
