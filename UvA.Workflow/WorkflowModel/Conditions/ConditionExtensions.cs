@@ -25,7 +25,7 @@ public static class ConditionExtensions
             return part switch
             {
                 EventCondition eventCond => [eventCond.Id],
-                Logical logical => logical.Children.SelectMany(c => c.GetAllEventIds()),
+                CompositeCondition composite => composite.SelectMany(c => c.GetAllEventIds()),
                 _ => []
             };
         }
@@ -43,7 +43,7 @@ public static class ConditionExtensions
             return part switch
             {
                 Value value => [value],
-                Logical logical => logical.Children.SelectMany(c => c.GetAllValues()),
+                CompositeCondition composite => composite.SelectMany(c => c.GetAllValues()),
                 _ => []
             };
         }
