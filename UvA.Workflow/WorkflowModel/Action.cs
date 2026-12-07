@@ -24,7 +24,8 @@ public enum RoleAction
     ViewCorrespondence,
     ViewHistory,
     AccessGlobalAdminTools,
-    ImpersonateUsers
+    ImpersonateUsers,
+    Preview
 }
 
 public class Action

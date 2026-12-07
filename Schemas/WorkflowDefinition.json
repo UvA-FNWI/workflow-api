@@ -400,7 +400,8 @@
         "ViewCorrespondence",
         "ViewHistory",
         "AccessGlobalAdminTools",
-        "ImpersonateUsers"
+        "ImpersonateUsers",
+        "Preview"
       ]
     },
     "Effect": {
