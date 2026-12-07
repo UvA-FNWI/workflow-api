@@ -112,6 +112,26 @@
             }
           ]
         },
+        "coordinatorTab": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "personalTab": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
         "title": {
           "oneOf": [
             {

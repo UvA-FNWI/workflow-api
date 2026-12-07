@@ -36,6 +36,8 @@ public class UiGroupSettings
 public class OverviewUiSettings
 {
     public BilingualString? PageTitle { get; set; }
+    public BilingualString? CoordinatorTab { get; set; }
+    public BilingualString? PersonalTab { get; set; }
     public BilingualString? Title { get; set; }
     public BilingualString? Subtitle { get; set; }
     public BilingualString? NoAccess { get; set; }

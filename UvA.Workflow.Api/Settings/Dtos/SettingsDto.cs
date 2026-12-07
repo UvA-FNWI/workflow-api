@@ -46,12 +46,20 @@ public record UiGroupSettingsDto(BilingualString? Title, int? Order)
 
 public record OverviewUiSettingsDto(
     BilingualString? PageTitle,
+    BilingualString? CoordinatorTab,
+    BilingualString? PersonalTab,
     BilingualString? Title,
     BilingualString? Subtitle,
     BilingualString? NoAccess)
 {
     public static OverviewUiSettingsDto Create(OverviewUiSettings overview) =>
-        new(overview.PageTitle, overview.Title, overview.Subtitle, overview.NoAccess);
+        new(
+            overview.PageTitle,
+            overview.CoordinatorTab,
+            overview.PersonalTab,
+            overview.Title,
+            overview.Subtitle,
+            overview.NoAccess);
 }
 
 public record PersonalPageUiSettingsDto(
