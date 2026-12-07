@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.WorkflowModel;
 
@@ -46,6 +47,35 @@ public class PageResult : INamed
     public decimal? WeightedAverage { get; set; }
     public List<QuestionResult> QuestionResults { get; set; } = [];
     public decimal Sum { get; set; }
+
+    /// <summary>
+    /// The outcome of a page without graded questions that only has choices with a value, such as pass/fail
+    /// </summary>
+    public PageChoiceResult? Choice { get; set; }
+}
+
+public class PageChoiceResult
+{
+    /// <summary>
+    /// Internal name of the chosen option
+    /// </summary>
+    public string Name { get; set; } = null!;
+
+    /// <summary>
+    /// Text of the chosen option
+    /// </summary>
+    public BilingualString Text { get; set; } = null!;
+
+    /// <summary>
+    /// True when the chosen option counts as a pass (value of 5.5 or higher)
+    /// </summary>
+    public bool Passed { get; set; }
+
+    /// <summary>
+    /// Names of the questions the outcome is based on, used to check visibility
+    /// </summary>
+    [JsonIgnore]
+    public List<string> QuestionNames { get; set; } = [];
 }
 
 public class QuestionResult : INamed
