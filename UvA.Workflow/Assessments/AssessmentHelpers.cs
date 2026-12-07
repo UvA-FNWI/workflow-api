@@ -55,21 +55,51 @@ public static class AssessmentHelpers
         IEnumerable<SourceResult> sourceResults)
     {
         var sourceList = sourceResults.ToList();
-        decimal totalSourceWeight = 0;
-        decimal weightedSum = 0;
+        var gradedSources = new List<(decimal Weight, SourceResult Result)>();
 
         foreach (var sourceConfig in partConfig.Sources)
         {
+            if (sourceConfig.Weight == 0) continue;
             var sourceResult = sourceList.FirstOrDefault(s => s.Name == sourceConfig.Name);
             if (sourceResult == null || sourceResult.WeightedAverage == 0) continue;
 
-            weightedSum += sourceResult.WeightedAverage * sourceConfig.Weight;
-            totalSourceWeight += sourceConfig.Weight;
+            gradedSources.Add((sourceConfig.Weight, sourceResult));
         }
 
-        return totalSourceWeight == 0
-            ? 0
-            : weightedSum / totalSourceWeight;
+        var totalSourceWeight = gradedSources.Sum(source => source.Weight);
+        if (totalSourceWeight == 0) return 0;
+
+        var pagesByName = gradedSources
+            .SelectMany(source => source.Result.PageResults
+                .Where(page => page.Weight is not null and not 0 && page.WeightedAverage != null)
+                .Select(page => (SourceWeight: source.Weight, Page: page)))
+            .GroupBy(entry => entry.Page.Name)
+            .ToArray();
+
+        // Keep the existing source totals when every assessor grades every weighted page.
+        if (pagesByName.All(page => page.Count() == gradedSources.Count))
+            return gradedSources.Sum(source => source.Result.WeightedAverage * source.Weight) / totalSourceWeight;
+
+        decimal totalPageWeight = 0;
+        decimal weightedPageSum = 0;
+        foreach (var page in pagesByName)
+        {
+            var contributorWeight = page.Sum(entry => entry.SourceWeight);
+            if (contributorWeight == 0) continue;
+
+            var pageGrade = page.Sum(entry => entry.Page.WeightedAverage!.Value * entry.SourceWeight)
+                            / contributorWeight;
+            var pageWeight = page.First().Page.Weight!.Value;
+            weightedPageSum += pageGrade * pageWeight;
+            totalPageWeight += pageWeight;
+        }
+
+        if (totalPageWeight == 0) return 0;
+
+        // Additive adjustments are applied to each assessor's grade.
+        var adjustment = gradedSources.Sum(source => source.Result.PageResults.Sum(page => page.Sum) * source.Weight)
+                         / totalSourceWeight;
+        return weightedPageSum / totalPageWeight + adjustment;
     }
 
     public static SourceResult CalculateCombined(AssessmentPart partConfig, ICollection<SourceResult> sourceResults)
