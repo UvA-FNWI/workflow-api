@@ -176,6 +176,14 @@ public class WorkflowInstanceDtoFactory(
             .OfType<InfoCardDto>()
             .ToArray();
         var fields = CreateFields(workflowDefinition, displayContext);
+        var ownedStepIds = GetOwnedStepIds(steps).ToHashSet();
+        var previewableForms = (await rightsService.GetPreviewableForms(instance, ct)).Select(preview =>
+        {
+            var (form, label) = preview;
+            var step = StepVersionService.ResolveFormStep(workflowDefinition, form)?.Name;
+            return new PreviewableFormDto(form.Name, form.DisplayName,
+                step != null && ownedStepIds.Contains(step) ? step : null, label);
+        }).ToArray();
         return new WorkflowInstanceDto(
             instance.Id,
             workflowDefinition.InstanceTitleTemplate?.Apply(displayContext),
@@ -194,9 +202,14 @@ public class WorkflowInstanceDtoFactory(
             canImpersonate,
             viewerRoles,
             infoCards,
+            previewableForms,
             stoppedProgress
         );
     }
+
+    private static IEnumerable<string> GetOwnedStepIds(StepDto[] steps)
+        => steps.Where(step => step.ImportStatus == null)
+            .SelectMany(step => GetOwnedStepIds(step.Children ?? []).Prepend(step.Id));
 
     private static FieldDto[] CreateFields(WorkflowDefinition workflowDefinition, ObjectContext context)
     {
@@ -535,11 +548,12 @@ public class WorkflowInstanceDtoFactory(
             var dto = UserDto.CreateFromInstanceUser(instanceUser);
             return string.IsNullOrWhiteSpace(genericEmail) ? dto : dto with { Email = genericEmail };
         }).ToArray();
+        var userProperty = relatedUser.PropertyDefinition as UserPropertyDefinition;
         return new RelatedUserRolesDto(
             relatedUser.Property,
             relatedUser.DisplayTitle,
             usersDto,
-            (relatedUser.PropertyDefinition as UserPropertyDefinition)?.AllowsExternalUsers ?? false,
+            userProperty?.AllowsExternalUsers ?? false,
             !relatedUser.PropertyDefinition?.IsRequired ?? false,
             relatedUser.PropertyDefinition?.IsArray ?? false,
             allowEditing && canEditByProperty.GetValueOrDefault(relatedUser.Property));

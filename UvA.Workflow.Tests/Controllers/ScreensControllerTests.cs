@@ -99,11 +99,7 @@ public class ScreensControllerTests : ControllerTestsBase
         definition.StopWhen = messageOnBranch
             ? new Condition
             {
-                Logical = new Logical
-                {
-                    Operator = LogicalOperator.Or,
-                    Children = [new Condition { Event = "Start" }, stopCondition]
-                }
+                Or = [new Condition { Event = "Start" }, stopCondition]
             }
             : stopCondition;
         var rejectedAt = new DateTime(2026, 8, 1, 10, 0, 0, DateTimeKind.Utc);
@@ -152,15 +148,11 @@ public class ScreensControllerTests : ControllerTestsBase
         definition.Screens.Add(new Screen { Name = "Titles", Columns = [new Column { Property = "Title" }] });
         definition.StopWhen = new Condition
         {
-            Logical = new Logical
-            {
-                Operator = LogicalOperator.Or,
-                Children =
-                [
-                    new Condition { Event = "Cancel", Message = "Stopped in {{ Course.Name }}" },
-                    new Condition { Event = "Pause", Message = "Paused in {{ Course.Name }}" }
-                ]
-            }
+            Or =
+            [
+                new Condition { Event = "Cancel", Message = "Stopped in {{ Course.Name }}" },
+                new Condition { Event = "Pause", Message = "Paused in {{ Course.Name }}" }
+            ]
         };
         var courseId = ObjectId.GenerateNewId();
         var eventDate = new DateTime(2026, 8, 1, 10, 0, 0, DateTimeKind.Utc);

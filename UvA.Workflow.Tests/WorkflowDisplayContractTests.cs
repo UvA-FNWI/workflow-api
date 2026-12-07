@@ -66,11 +66,9 @@ public class WorkflowDisplayContractTests : ControllerTestsBase
             ["Lifecycle/Entity.yaml"] = """
                                         name: Lifecycle
                                         stopWhen:
-                                          logical:
-                                            operator: Or
-                                            children:
-                                              - event: Cancel
-                                              - event: Pause
+                                          or:
+                                            - event: Cancel
+                                            - event: Pause
                                         events:
                                           - name: Reopen
                                             suppresses: [Cancel]

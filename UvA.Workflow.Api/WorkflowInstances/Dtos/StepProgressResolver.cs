@@ -86,8 +86,7 @@ public class StepProgressResolver(ModelService modelService)
     {
         var matchedCondition = stopWhen switch
         {
-            { Not: false, Part: Logical { Operator: LogicalOperator.Or } logical } =>
-                logical.Children.FirstOrDefault(branch => branch.IsMet(context)),
+            { Not: false, Part: Or alternatives } => alternatives.FirstOrDefault(branch => branch.IsMet(context)),
             { Not: false } when stopWhen.IsMet(context) => stopWhen,
             _ => null
         };
@@ -112,7 +111,7 @@ public class StepProgressResolver(ModelService modelService)
         return condition.Part switch
         {
             EventCondition evt => context.Get(evt.Id + "Event") as DateTime?,
-            Logical logical => logical.Children.Max(child => GetStopEventDate(child, context)),
+            CompositeCondition composite => composite.Max(child => GetStopEventDate(child, context)),
             _ => null
         };
     }

@@ -30,6 +30,7 @@ public record WorkflowInstanceDto(
     bool CanImpersonate,
     string[] ViewerRoles,
     InfoCardDto[] InfoCards,
+    PreviewableFormDto[] PreviewableForms,
     ProgressInformationDto? StoppedProgress = null
 );
 
