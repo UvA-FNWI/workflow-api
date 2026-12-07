@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.Expressions;
 using UvA.Workflow.Persistence;
@@ -109,6 +110,8 @@ public partial class ObjectContext
             DataType.Double when value is int or double => Convert.ToDouble(value),
             DataType.Check when value is bool => value,
             DataType.Date or DataType.DateTime when value is DateTime => value,
+            DataType.Date or DataType.DateTime when value is string text && DateTime.TryParse(text,
+                CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date) => date,
             DataType.User when value is InstanceUser => value,
             DataType.Currency when value is CurrencyAmount => value,
             DataType.File when value is ArtifactInfo => value,

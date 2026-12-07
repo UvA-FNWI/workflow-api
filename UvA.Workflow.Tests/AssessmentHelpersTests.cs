@@ -386,6 +386,7 @@ public class AssessmentHelpersTests
         {
             Name = form.Name,
             PropertyName = form.PropertyName,
+            WorkflowDefinition = form.WorkflowDefinition,
             TargetForm = form
         };
 
@@ -418,6 +419,88 @@ public class AssessmentHelpersTests
         Assert.Equal(8m, result.PageResults[0].WeightedAverage);
         Assert.Empty(result.PageResults[0].QuestionResults);
         Assert.Equal(9m, result.PageResults[1].WeightedAverage);
+    }
+
+    [Theory]
+    [InlineData(50, 50, null, 5.964, 6.0f)]
+    [InlineData(70, 30, null, 6.4296, 6.4f)]
+    [InlineData(70, 30, 6.0, 6.6096, 6.6f)]
+    public void CalculateCombined_AppliesPageWeightsToTheFinalGrade(
+        int supervisorWeight, int reviewerWeight, double? reviewerProcess, double expectedUnrounded,
+        float expectedRounded)
+    {
+        var part = PartConfig(("supervisor", supervisorWeight), ("reviewer", reviewerWeight));
+        part.Weight = 1;
+        var config = new AssessmentConfiguration { Parts = [part], GradingBasis = GradingBasis.Decimal };
+        var supervisor = GradeSource("supervisor", ("Product", 60, 8.88), ("Process", 40, 4.5));
+        var reviewer = reviewerProcess is { } process
+            ? GradeSource("reviewer", ("Product", 60, 5), ("Process", 40, process))
+            : GradeSource("reviewer", ("Product", 60, 5));
+
+        var combined = AssessmentHelpers.CalculateCombined(part, [supervisor, reviewer]);
+        var finalGrade =
+            AssessmentHelpers.CalculateFinalGrade(config, [new() { Name = part.Name, Combined = combined }]);
+
+        Assert.Equal((decimal)expectedUnrounded, combined.WeightedAverage);
+        Assert.Equal(((decimal)expectedUnrounded, expectedRounded), finalGrade);
+    }
+
+    [Fact]
+    public void CalculateCombined_ThreeAssessors_NormalizesWeightsForEachPage()
+    {
+        var part = PartConfig(("supervisor", 50), ("reviewer", 30), ("third", 20));
+        var supervisor = GradeSource("supervisor", ("Product", 60, 9), ("Process", 40, 5));
+        var reviewer = GradeSource("reviewer", ("Product", 60, 5));
+        var third = GradeSource("third", ("Process", 40, 1.5));
+
+        var combined = AssessmentHelpers.CalculateCombined(part, [supervisor, reviewer, third]);
+
+        // Product is 7.5 using weights 50/80 and 30/80. Process is 4 using 50/70 and 20/70.
+        Assert.Equal(6.1m, combined.WeightedAverage);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CalculateCombined_ProvisionalGradeIgnoresMissingOrBlankAssessors(bool includeBlankSource)
+    {
+        var part = PartConfig(("supervisor", 1), ("reviewer", 1), ("third", 1));
+        var sources = new List<SourceResult>
+        {
+            GradeSource("supervisor", ("Product", 60, 8.88), ("Process", 40, 4.5)),
+            GradeSource("reviewer", ("Product", 60, 5))
+        };
+        if (includeBlankSource) sources.Add(GradeSource("third", ("Product", 60, 0)));
+
+        var combined = AssessmentHelpers.CalculateCombined(part, sources);
+
+        Assert.Equal(5.964m, combined.WeightedAverage);
+        if (!includeBlankSource) Assert.Empty(combined.PageResults);
+    }
+
+    [Fact]
+    public void CalculateCombined_PreservesSourceWeightedAdditiveAdjustments()
+    {
+        var part = PartConfig(("supervisor", 1), ("reviewer", 1));
+        var (form, context) = CreateContext("supervisor", "supervisor",
+            ("Product", [("ProductGrade", 60, 8.88)]),
+            ("Process", [("ProcessGrade", 40, 4.5)]),
+            ("Penalties", [("Penalty", 0, -1.0)]));
+        var penalty = (DoublePropertyDefinition)form.Pages[2].PageElements.Single().QuestionDefinition!;
+        penalty.Calculation = new CalculationSettings { Type = CalculationType.Sum };
+        var supervisor = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
+        var reviewer = GradeSource("reviewer", ("Product", 60, 5));
+
+        var combined = AssessmentHelpers.CalculateCombined(part, [supervisor, reviewer]);
+
+        Assert.Equal(5.464m, combined.WeightedAverage);
+    }
+
+    private static SourceResult GradeSource(string name, params (string Name, decimal Weight, double Grade)[] pages)
+    {
+        var (form, context) = CreateContext(name, name,
+            pages.Select(page => (page.Name, new[] { (page.Name + "Grade", page.Weight, page.Grade) })).ToArray());
+        return AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
     }
 
     [Fact]
