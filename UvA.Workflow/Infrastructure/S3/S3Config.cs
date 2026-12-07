@@ -4,6 +4,7 @@ public class S3Config
 {
     public const string S3 = nameof(S3);
 
+    public string BucketName { get; set; } = null!;
     public string ServiceUrl { get; set; } = null!;
     public string AuthenticationRegion { get; set; } = null!;
     public string AccessKey { get; set; } = null!;
