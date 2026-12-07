@@ -3,6 +3,7 @@ using UvA.Workflow.Assessments;
 using UvA.Workflow.Events;
 using UvA.Workflow.Infrastructure.S3;
 using UvA.Workflow.Jobs;
+using UvA.Workflow.Messages;
 using UvA.Workflow.Migrations;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Persistence;
@@ -20,6 +21,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<ICurrentUserAccessor, NullCurrentUserAccessor>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IUserSearchSource, RepositoryUserSearchSource>();
+        services.AddScoped<UserSourceResolver>();
         services.AddScoped<IOrganizationService, OrganizationService>();
 
         services.AddScoped<WorkflowInstanceService>();
@@ -44,6 +46,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<SubmissionService>();
         services.AddScoped<FormPreviewService>();
         services.AddScoped<RightsService>();
+        services.AddScoped<MessageService>();
         services.AddScoped<JobService>();
         services.AddScoped<EffectService>();
         services.AddScoped<ActionExecutionService>();

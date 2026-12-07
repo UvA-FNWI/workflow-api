@@ -318,15 +318,11 @@ public class StepHeaderStatusTests
             {
                 Condition = new Condition
                 {
-                    Logical = new Logical
-                    {
-                        Operator = LogicalOperator.Or,
-                        Children =
-                        [
-                            new Condition { Event = new EventCondition { Id = "ProposalApprovedSupervisor" } },
-                            new Condition { Event = new EventCondition { Id = "ProposalApprovedReviewer" } }
-                        ]
-                    }
+                    Or =
+                    [
+                        new Condition { Event = new EventCondition { Id = "ProposalApprovedSupervisor" } },
+                        new Condition { Event = new EventCondition { Id = "ProposalApprovedReviewer" } }
+                    ]
                 },
                 Header = new ProgressHeader
                 {
@@ -506,7 +502,8 @@ public class StepHeaderStatusTests
             UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(modelService, repository.Object));
 
         var artifactTokenService = new ArtifactTokenService(UnitTestsHelpers.TestS3Config);
-        var submissionDtoFactory = new SubmissionDtoFactory(artifactTokenService, modelService, instanceService);
+        var submissionDtoFactory =
+            new SubmissionDtoFactory(artifactTokenService, modelService, instanceService, rightsService);
         var journalService = new Mock<IInstanceJournalService>();
         journalService.Setup(service =>
                 service.GetInstanceJournal(It.IsAny<string>(), false, It.IsAny<CancellationToken>()))

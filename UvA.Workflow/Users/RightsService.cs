@@ -33,7 +33,7 @@ public class RightsService(
         RoleAction.ViewStates,
         RoleAction.ViewResults,
         RoleAction.ViewCorrespondence,
-        RoleAction.ViewAnswerMessages,
+        RoleAction.ViewMessages,
         RoleAction.ViewAdminTools,
         RoleAction.ImpersonateRoles
     ];
@@ -443,13 +443,29 @@ public class RightsService(
         return allowedActions.Any(f => form == null || f.MatchesForm(form));
     }
 
-    public async Task<bool> Can(RoleAction action)
+    public async Task<bool> Can(RoleAction action, CancellationToken ct = default)
     {
+        if (action is RoleAction.AccessGlobalAdminTools or RoleAction.ImpersonateUsers)
+            return await RealUserHasBaselineGlobalAction(action, ct);
+
         var globalUserRoles = (await GetGlobalUserRoles())
-            .Select(gur => modelService.Roles.GetValueOrDefault(gur))
-            .ToArray();
-        return globalUserRoles.Any(r => r != null && r.Actions.Any(a => a.Type == action));
+            .Select(role => modelService.Roles.GetValueOrDefault(role)).OfType<Role>();
+        return GetRoleActionTypes(globalUserRoles).Contains(action);
     }
+
+    private async Task<bool> RealUserHasBaselineGlobalAction(RoleAction action, CancellationToken ct)
+    {
+        var realUser = await userService.GetRealUser(ct);
+        if (realUser == null)
+            return false;
+
+        var assignedRoles = (await userService.GetRoles(realUser, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var baselineRoles = modelService.BaselineGlobalRoles.Where(role => assignedRoles.Contains(role.Name));
+        return GetRoleActionTypes(baselineRoles).Contains(action);
+    }
+
+    private static IEnumerable<RoleAction> GetRoleActionTypes(IEnumerable<Role> roles) =>
+        roles.SelectMany(role => role.Actions).Select(action => action.Type);
 
     public Task EnsureAuthorizedForAction(WorkflowInstance instance, RoleAction action, string? form = null)
         => EnsureAuthorizedForAction(instance, [action], RightsEvaluationMode.RequestContext, form);
