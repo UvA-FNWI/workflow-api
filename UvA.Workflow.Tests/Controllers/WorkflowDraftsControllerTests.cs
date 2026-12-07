@@ -44,6 +44,27 @@ public class WorkflowDraftsControllerTests
     private static readonly string Id = $"{BaseSha}-{new string('d', 32)}";
 
     [Fact]
+    public async Task DraftForm_CanRenamePageWithExistingTemplatedText()
+    {
+        var original = Form.Replace("Old text", "'Existing text: {{ Feedback }}'");
+        using var github = new GitHub { Head = BaseSha, BaseForm = original };
+        var editor = Controller(github, "editor");
+        var renamed = original.Replace("Old page", "Renamed tab");
+        var input = new DraftWorkspaceInput(BaseSha, new() { [FormPath] = renamed }, []);
+
+        var preview = await editor.Preview("example", Id, FormPath, input, CancellationToken.None);
+        Assert.Equal("Renamed tab", Assert.Single(preview.Pages).Title.En);
+
+        var editedTemplate = input with { Files = new() { [FormPath] = renamed.Replace("Existing text", "New text") } };
+        await Error(403, editor.Preview("example", Id, FormPath, editedTemplate, CancellationToken.None));
+        var duplicatedTemplate = input with
+        {
+            Files = new() { [FormPath] = renamed + "      - text: 'Existing text: {{ Feedback }}'\n" }
+        };
+        await Error(403, editor.Preview("example", Id, FormPath, duplicatedTemplate, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Draft_SurvivesLostResponsesThroughSaveProposalAndMerge()
     {
         using var github = new GitHub();

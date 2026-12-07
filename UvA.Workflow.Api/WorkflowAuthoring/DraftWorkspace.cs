@@ -318,10 +318,22 @@ internal sealed partial class DraftWorkspace
         if (!CalloutsAllowed(oldCallouts, newCallouts))
             return false;
 
-        return newElements.Where(element => !IsCallout(element)).Except(oldElements).All(element =>
-            element is YamlMappingNode { Children.Count: 1 } map &&
-            (DraftYaml.Child(map, "question") is YamlScalarNode ||
-             DraftYaml.Child(map, "text") is { } text && TextAllowed(null, text)));
+        // Compare YAML nodes directly because equal mappings from separate parses can have different hashes.
+        var remaining = oldElements.Where(element => !IsCallout(element)).ToList();
+        foreach (var element in newElements.Where(element => !IsCallout(element)))
+        {
+            if (element is YamlMappingNode { Children.Count: 1 } map &&
+                (DraftYaml.Child(map, "question") is YamlScalarNode ||
+                 DraftYaml.Child(map, "text") is { } text && TextAllowed(null, text)))
+                continue;
+
+            var index = remaining.FindIndex(existing => existing.Equals(element));
+            if (index < 0)
+                return false;
+            remaining.RemoveAt(index);
+        }
+
+        return true;
 
         static bool IsCallout(YamlNode node) => DraftYaml.Child(node as YamlMappingNode, "callout") is not null;
     }
