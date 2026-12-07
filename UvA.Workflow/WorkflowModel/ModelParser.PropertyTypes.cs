@@ -36,6 +36,7 @@ public partial class ModelParser
         return new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
             .WithDuplicateKeyChecking()
+            .WithTypeInspector(inner => new DeclaredKeysTypeInspector(inner))
             .WithTypeDiscriminatingNodeDeserializer(options =>
             {
                 options.AddKeyValueTypeDiscriminator<PropertyDefinition>("type", propertyTypes);

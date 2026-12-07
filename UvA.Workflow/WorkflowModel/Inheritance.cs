@@ -39,9 +39,9 @@ public partial class ModelParser
                     continue;
                 }
 
-                child.Text ??= parent.Text;
-                child.ShortText ??= parent.ShortText;
-                child.Description ??= parent.Description;
+                if (!child.Declared(p => p.Text)) child.Text = parent.Text;
+                if (!child.Declared(p => p.ShortText)) child.ShortText = parent.ShortText;
+                if (!child.Declared(p => p.Description)) child.Description = parent.Description;
             }
         }
 

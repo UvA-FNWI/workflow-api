@@ -114,10 +114,10 @@ public partial class ModelParser
             return step;
 
         var template = GetTemplate(step, stepTemplatesByName, definitionName);
-        var resolved = Instantiate(template, step, parentValues, out var substituted);
+        var resolved = Instantiate(template, step, parentValues);
 
         ApplyInheritance(step, resolved);
-        step.DeclaredKeys.UnionWith(ReadMappingKeys(substituted));
+        step.DeclaredKeys.UnionWith(resolved.DeclaredKeys);
 
         // Consumer properties replace template properties with the same name.
         var consumerPropertyNames = step.Properties.Select(p => p.Name).ToHashSet();
@@ -145,10 +145,10 @@ public partial class ModelParser
         foreach (var form in forms.Where(f => !string.IsNullOrWhiteSpace(f.TemplateKey)))
         {
             var template = GetTemplate(form, formTemplatesByName, definitionName);
-            var resolved = Instantiate(template, form, null, out var substituted);
+            var resolved = Instantiate(template, form, null);
 
             ApplyInheritance(form, resolved);
-            form.DeclaredKeys.UnionWith(ReadMappingKeys(substituted));
+            form.DeclaredKeys.UnionWith(resolved.DeclaredKeys);
         }
 
         return forms;
@@ -168,11 +168,11 @@ public partial class ModelParser
         foreach (var email in emails.Where(e => !string.IsNullOrWhiteSpace(e.TemplateKey)))
         {
             var template = GetTemplate(email, emailTemplatesByName, definitionName);
-            var resolved = Instantiate(template, email, null, out var substituted);
+            var resolved = Instantiate(template, email, null);
             ValidateUniqueBlockNames(resolved.ContentBlocks, $"Email template '{template.Name}'");
 
             ApplyInheritance(email, resolved);
-            email.DeclaredKeys.UnionWith(ReadMappingKeys(substituted));
+            email.DeclaredKeys.UnionWith(resolved.DeclaredKeys);
         }
 
         return emails;
@@ -191,7 +191,7 @@ public partial class ModelParser
     /// the returned instance into its consumer, since that differs per type.
     /// </summary>
     private TTemplate Instantiate<TTemplate>(TTemplate template, ITemplateConsumer consumer,
-        IReadOnlyDictionary<string, object>? parentValues, out string substituted)
+        IReadOnlyDictionary<string, object>? parentValues)
         where TTemplate : ITemplate
     {
         var values = ResolveTemplateValues(template.Parameters, consumer, parentValues);
@@ -201,7 +201,7 @@ public partial class ModelParser
                     ? (BilingualString)text
                     : _deserializer.Deserialize<BilingualString>(new SerializerBuilder().Build().Serialize(value));
 
-        substituted = SubstituteTemplateValues(template.RootFile, template.Name, values);
+        var substituted = SubstituteTemplateValues(template.RootFile, template.Name, values);
         consumer.ResolvedTemplateValues = values;
 
         try
