@@ -231,12 +231,16 @@ public partial class ModelParser
         }
 
         GlobalRoles.ForEach(r => PreProcess(r));
+
         ValueSets.ForEach(PreProcess);
+
         WorkflowDefinitions.Values.ForEach(PreProcess);
         // All definitions must be prepared before checking inputs of referenced computed properties.
         WorkflowDefinitions.Values.ForEach(ValidateStopWhen);
         WorkflowDefinitions.Values.ForEach(ValidateComputedReads);
         WorkflowDefinitions.Values.ForEach(ValidateImports);
+
+        ValidateUserSources();
     }
 
     private IEnumerable<string> GetWorkflowDefinitionFolders(string? root = null)
@@ -864,7 +868,7 @@ public partial class ModelParser
                 throw new Exception($"Condition {condition.Name} not found");
         }
 
-        condition.Logical?.Children.ForEach(PreProcess);
+        condition.Composite?.ForEach(PreProcess);
     }
 
     private void PreProcess(Choice choice)
@@ -1007,7 +1011,7 @@ public partial class ModelParser
         };
         var result = new List<T>();
         var nameProperty = typeof(T).GetProperty("Name");
-        foreach (var filePath in _contentProvider.GetFiles($"{root}/{folder}"))
+        foreach (var filePath in GetFilesRecursively($"{root}/{folder}"))
         {
             var obj = Parse<T>(filePath);
             if (obj == null)
@@ -1021,5 +1025,15 @@ public partial class ModelParser
         }
 
         return result;
+    }
+
+    private IEnumerable<string> GetFilesRecursively(string path)
+    {
+        foreach (var file in _contentProvider.GetFiles(path))
+            yield return file;
+
+        foreach (var subfolder in _contentProvider.GetFolders(path))
+        foreach (var file in GetFilesRecursively(subfolder))
+            yield return file;
     }
 }

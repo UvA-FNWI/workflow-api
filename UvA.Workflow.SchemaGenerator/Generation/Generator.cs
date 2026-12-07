@@ -3,6 +3,7 @@ using System.Reflection;
 using NJsonSchema;
 using NJsonSchema.References;
 using UvA.Workflow.WorkflowModel;
+using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Serialization;
 
 namespace UvA.Workflow.SchemaGenerator.Generation;
@@ -42,6 +43,25 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
             // anyOf allows that overlap while built-in variants match their exact type strings.
             foreach (var propertyType in PropertyTypes)
                 schema.AnyOf.Add(new JsonSchema { Reference = Get(propertyType) });
+        }
+        else if (type == typeof(UserSourceDefinition))
+        {
+            schema = new JsonSchema { Type = JsonObjectType.Object };
+            _schemas.Add(type, schema);
+            foreach (var (name, serviceType) in ServiceUserSource.KnownServices)
+            {
+                var source = Get(serviceType);
+                source.Properties["type"].Enumeration.Add(ServiceUserSource.TypeName);
+                source.Properties["name"].Enumeration.Add(name);
+                schema.OneOf.Add(new JsonSchema { Reference = source });
+            }
+
+            foreach (var (name, sourceType) in UserSourceDefinition.KnownTypes)
+            {
+                var source = Get(sourceType);
+                source.Properties["type"].Enumeration.Add(name);
+                schema.OneOf.Add(new JsonSchema { Reference = source });
+            }
         }
         else if (type.IsEnum)
         {
@@ -212,6 +232,11 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
                 new JsonSchema { Type = JsonObjectType.String },
                 new JsonSchema { Type = JsonObjectType.Array, Item = GetReference(typeof(string)) }
             ),
+            _ when typeof(CompositeCondition).IsAssignableFrom(targetType) => new JsonSchemaProperty
+            {
+                Type = JsonObjectType.Array,
+                Item = CreateOneOf(new JsonSchema { Type = JsonObjectType.String }, CreateReference(typeof(Condition)))
+            },
             { IsArray: true } or { Name: "List`1" } => new JsonSchemaProperty
             {
                 Type = JsonObjectType.Array,
