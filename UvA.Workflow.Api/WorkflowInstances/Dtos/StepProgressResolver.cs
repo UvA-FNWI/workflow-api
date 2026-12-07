@@ -96,7 +96,7 @@ public class StepProgressResolver(ModelService modelService)
         if (template != null)
             return new ProgressInformationDto(template.Apply(context), StatusColor.Red, eventId);
 
-        var progress = StoppedProgress with { EventId = eventId };
+        var progress = StoppedProgress with { Event = eventId };
         if (GetStopEventDate(stopWhen, context) is not { } date)
             return progress;
 

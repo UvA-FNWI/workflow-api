@@ -194,19 +194,19 @@ public class ActionsControllerTests : ControllerTestsBase
         var pausedProgress = Assert.IsType<ProgressInformationDto>(paused.StoppedProgress);
         Assert.Equal("Paused", pausedProgress.Text.En);
         Assert.Equal("Gepauzeerd", pausedProgress.Text.Nl);
-        Assert.Equal("Pause", pausedProgress.EventId);
+        Assert.Equal("Pause", pausedProgress.Event);
         await AssertForbidden("Pause");
         var cancelled = await Execute("Cancel");
         var cancelledProgress = Assert.IsType<ProgressInformationDto>(cancelled.StoppedProgress);
         Assert.Equal("Cancelled", cancelledProgress.Text.En);
-        Assert.Equal("Cancel", cancelledProgress.EventId);
+        Assert.Equal("Cancel", cancelledProgress.Event);
         await AssertForbidden("Reopen");
 
         MockCurrentUser("LocalAdmin");
         var reopened = await Execute("Reopen");
         var reopenedProgress = Assert.IsType<ProgressInformationDto>(reopened.StoppedProgress);
         Assert.Equal("Paused", reopenedProgress.Text.En);
-        Assert.Equal("Pause", reopenedProgress.EventId);
+        Assert.Equal("Pause", reopenedProgress.Event);
         Assert.Equal(cancelled.CurrentStep, reopened.CurrentStep);
         Assert.False(reopen.Condition.IsMet(_modelService.CreateContext(instance)));
         MockCurrentUser("Coordinator");

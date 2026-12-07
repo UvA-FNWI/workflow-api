@@ -53,7 +53,7 @@ public record StepHeaderStatusDto(
 public record ProgressInformationDto(
     BilingualString Text,
     StatusColor? Color,
-    string? EventId = null);
+    string? Event = null);
 
 public record UndoCandidateDto(
     OperationType Type,

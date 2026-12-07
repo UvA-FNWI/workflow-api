@@ -125,14 +125,14 @@ public class ScreensControllerTests : ControllerTestsBase
                 Assert.Equal(english, progress.Text.En);
                 Assert.Equal(dutch, progress.Text.Nl);
                 Assert.Equal(StatusColor.Red, progress.Color);
-                Assert.Equal("RejectSubject", progress.EventId);
+                Assert.Equal("RejectSubject", progress.Event);
                 Assert.Same(progress, row.StoppedProgress);
             },
             row =>
             {
                 var progress = Assert.IsType<ProgressInformationDto>(row.Values[column.Id]);
                 Assert.Equal("Writing proposal", progress.Text.En);
-                Assert.Null(progress.EventId);
+                Assert.Null(progress.Event);
                 Assert.Null(row.StoppedProgress);
             });
         _workflowInstanceRepoMock.Verify(repository => repository.GetAllByType("Project",
@@ -188,7 +188,7 @@ public class ScreensControllerTests : ControllerTestsBase
         static void AssertStoppedProgress(ScreenRowDto row, string eventId, string text)
         {
             var progress = Assert.IsType<ProgressInformationDto>(row.StoppedProgress);
-            Assert.Equal(eventId, progress.EventId);
+            Assert.Equal(eventId, progress.Event);
             Assert.Equal(text, progress.Text.En);
         }
     }
@@ -306,7 +306,7 @@ public class ScreensControllerTests : ControllerTestsBase
         Assert.Equal("Stopped", progress.Text.En);
         Assert.Equal("Gestopt", progress.Text.Nl);
         Assert.Equal(StatusColor.Red, progress.Color);
-        Assert.Null(progress.EventId);
+        Assert.Null(progress.Event);
 
         _workflowInstanceRepoMock.Verify(repository => repository.GetAllByType("Project",
             It.Is<Dictionary<string, string>>(projection =>

@@ -237,7 +237,7 @@ public partial class PersonalControllerTests : ControllerTestsBase
             Assert.Equal(english, stopped.Progress.Text.En);
             Assert.Equal(dutch, stopped.Progress.Text.Nl);
             Assert.Equal(StatusColor.Red, stopped.Progress.Color);
-            Assert.Equal(eventId, stopped.Progress.EventId);
+            Assert.Equal(eventId, stopped.Progress.Event);
         }
     }
 
