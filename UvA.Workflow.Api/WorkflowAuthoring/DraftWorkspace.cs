@@ -144,9 +144,9 @@ internal sealed partial class DraftWorkspace
     {
         if (condition.Name is { } name)
             return new DraftCompletionRule("named", condition.Not, name, []);
-        if (condition.Part is Logical logical)
-            return new DraftCompletionRule(logical.Operator == LogicalOperator.And ? "all" : "any",
-                condition.Not, null, logical.Children.Select(CompletionRule).ToArray());
+        if (condition.Part is CompositeCondition composite)
+            return new DraftCompletionRule(composite is And ? "all" : "any",
+                condition.Not, null, composite.Select(CompletionRule).ToArray());
         if (condition.Part is EventCondition completed)
             return new DraftCompletionRule("event", condition.Not,
                 _definition.Events.GetOrDefault(completed.Id)?.Label ?? completed.Id, []);
