@@ -321,6 +321,9 @@ public partial class ObjectContext(
     private static Dictionary<string, object?>? GetObjectValue(BsonValue value, ObjectPropertyDefinition? property)
     {
         if (value.IsBsonNull) return null;
+        // Legacy rows may store workflow instance ids as strings in object-typed arrays.
+        if (value.IsString) return null;
+        if (!value.IsBsonDocument) return null;
         var definition = property?.WorkflowDefinition;
         if (definition == null)
             return value.AsBsonDocument.ToDictionary();
