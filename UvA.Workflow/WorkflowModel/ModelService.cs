@@ -2,9 +2,10 @@ using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.WorkflowModel;
 
-public class ModelService(Func<ModelParser> resolveParser)
+public class ModelService(Func<ModelParser> resolveParser, IReadOnlyList<Role>? baselineGlobalRoles = null)
 {
-    public ModelService(ModelParser parser) : this(() => parser)
+    public ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGlobalRoles = null)
+        : this(() => parser, baselineGlobalRoles)
     {
     }
 
@@ -13,6 +14,13 @@ public class ModelService(Func<ModelParser> resolveParser)
     public Dictionary<string, WorkflowDefinition> WorkflowDefinitions => Parser.WorkflowDefinitions;
 
     public Dictionary<string, Role> Roles => Parser.GlobalRoles.ToDictionary(r => r.Name, r => r);
+
+    /// <summary>
+    /// Global roles from the active default configuration. Loading a preview with a role's actions
+    /// changed lets users test workflow permissions. Global admin tools and user impersonation
+    /// use the baseline grants while the preview is active.
+    /// </summary>
+    public IReadOnlyList<Role> BaselineGlobalRoles { get; } = baselineGlobalRoles ?? [];
 
     public List<Service> Services => Parser.Services;
 
@@ -84,24 +92,27 @@ public class ModelService(Func<ModelParser> resolveParser)
 
     public Dictionary<string, QuestionStatus> GetQuestionStatus(WorkflowInstance instance, Form form,
         IEnumerable<Action> allowedHidden,
-        IEnumerable<PropertyDefinition>? questions = null, ObjectContext? context = null)
+        IEnumerable<PropertyDefinition>? questions = null, ObjectContext? context = null,
+        bool includeSourceFields = false)
     {
         var actions = allowedHidden.Where(a => a.Type == RoleAction.ViewHidden &&
                                                (a.MatchesForm(form.Name) || a.AllForms.Length == 0 &&
                                                    a.PropertyDefinition != null)).ToArray();
         return GetQuestionStatus(instance, form,
-            q => actions.Any(a => a.PropertyDefinition == null || a.PropertyDefinition == q.Name), questions, context);
+            q => actions.Any(a => a.PropertyDefinition == null || a.PropertyDefinition == q.Name), questions, context,
+            includeSourceFields);
     }
 
     private Dictionary<string, QuestionStatus> GetQuestionStatus(WorkflowInstance instance, Form form,
         Func<PropertyDefinition, bool> canViewHidden, IEnumerable<PropertyDefinition>? questions,
-        ObjectContext? context)
+        ObjectContext? context, bool includeSourceFields = false)
     {
         context = form.GetContext(context ?? CreateContext(instance));
         return (questions ?? (form.TargetForm ?? form).PropertyDefinitions)
             .ToDictionary(q => q.Name, q => new QuestionStatus(
                 q.Condition.IsMet(context) && (q.Visibility != PropertyVisibility.Hidden || canViewHidden(q))
-                                           && (q.Sources == null || q.Sources.Contains(form.PropertyName)),
+                                           && (includeSourceFields || q.Sources == null ||
+                                               q.Sources.Contains(form.PropertyName)),
                 instance.GetProperty(form.PropertyName, q.Name) is null or BsonNull
                     ? null
                     : q.GetValidationError(context),

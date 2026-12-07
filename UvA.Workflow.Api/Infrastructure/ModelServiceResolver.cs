@@ -47,10 +47,12 @@ public class ModelServiceResolver(IHttpContextAccessor httpContextAccessor)
         var context = httpContextAccessor.HttpContext;
         var isDraftPreview = context?.Request.Headers[VersionHeader].FirstOrDefault()
             ?.StartsWith(WorkflowPreviewSnapshot.Prefix, StringComparison.Ordinal) == true;
+        var baseline = !isDraftPreview && entry.Kind == VersionKind.Baseline ? entry : _entries.GetValueOrDefault("");
+        var baselineGlobalRoles = baseline is { Kind: VersionKind.Baseline } ? baseline.Parser.GlobalRoles : null;
         // Authentication can resolve ModelService before the filter authorizes the preview.
         var model = isDraftPreview
-            ? new ModelService(() => GetDraftPreview(context) ?? entry.Parser)
-            : new ModelService(entry.Parser);
+            ? new ModelService(() => GetDraftPreview(context) ?? entry.Parser, baselineGlobalRoles)
+            : new ModelService(entry.Parser, baselineGlobalRoles);
         return new ResolvedWorkflowConfig(model, entry.DefaultMailLayout);
     }
 

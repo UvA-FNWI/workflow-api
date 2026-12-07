@@ -401,14 +401,18 @@ public class WorkflowDraftsControllerTests
         var resolver = new ModelServiceResolver(accessor);
         resolver.AddOrUpdate("", new ModelParser(new DictionaryProvider(new()
         {
-            ["Projects/Baseline/Entity.yaml"] = "name: Baseline"
-        })), "baseline");
+            ["Projects/Baseline/Entity.yaml"] = "name: Baseline",
+            ["Common/Roles/DeployedAdmin.yaml"] = "actions:\n  - type: AccessGlobalAdminTools\n"
+        })), "baseline", kind: VersionKind.Baseline);
 
         await Invoke(HttpMethods.Get, "editor",
             model =>
             {
                 Assert.Equal("Preview only",
                     model.WorkflowDefinitions["Example"].Forms.Single(form => form.Name == "Start").Pages[0].Title!.En);
+                Assert.DoesNotContain("DeployedAdmin", model.Roles.Keys);
+                Assert.Equal("DeployedAdmin", Assert.Single(model.BaselineGlobalRoles).Name);
+                Assert.Equal("DeployedAdmin", Assert.Single(resolver.Resolve().ModelService.BaselineGlobalRoles).Name);
             });
 
         await Error(403, Invoke(HttpMethods.Post, "editor", _ => Assert.Fail("Preview performed a write.")));

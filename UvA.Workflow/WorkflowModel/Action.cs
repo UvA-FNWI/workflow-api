@@ -22,7 +22,10 @@ public enum RoleAction
     ImpersonateRoles,
     ViewResults,
     ViewCorrespondence,
-    ViewHistory
+    ViewHistory,
+    AccessGlobalAdminTools,
+    ImpersonateUsers,
+    Preview
 }
 
 public class Action
