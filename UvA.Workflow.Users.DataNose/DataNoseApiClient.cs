@@ -16,7 +16,7 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         PropertyNameCaseInsensitive = true
     };
 
-    public async Task<IEnumerable<string>> GetRolesByUser(string userId, CancellationToken ct = default)
+    public async Task<IEnumerable<string>> GetActionsByUser(string userId, CancellationToken ct = default)
     {
         var url = QueryHelpers.AddQueryString(
             "api/Common/Roles/GetRolesForUser",
@@ -36,19 +36,26 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         var dto = await response.Content.ReadFromJsonAsync<GetRolesByUserResponse>(JsonOptions, ct);
         if (dto is null)
             throw new Exception($"Failed to deserialize response for GetRolesForUser: {response.Content}");
-        return dto.Roles.Select(r => r.Name).Distinct();
+
+        return dto.Actions ?? [];
     }
 
-    public async Task<IEnumerable<UserSearchResult>> SearchPeople(string query, CancellationToken ct = default)
+    public async Task<IEnumerable<UserSearchResult>> SearchPeople(string query, UserSearchScope? scope = null,
+        CancellationToken ct = default)
     {
+        var includeEmployees = scope?.IncludeEmployees ?? true;
+        var includeStudents = scope?.IncludeStudents ?? false;
+        if (!includeEmployees && !includeStudents)
+            return [];
+
         var url = QueryHelpers.AddQueryString(
             "api/Common/Search/SearchPeople",
             new Dictionary<string, string?>
             {
                 ["SearchTerm"] = query.Trim(),
-                ["IncludeEmployees"] = "true",
-                ["IncludeStudents"] = "false",
-                ["IncludeAMC"] = "true"
+                ["IncludeEmployees"] = includeEmployees ? "true" : "false",
+                ["IncludeStudents"] = includeStudents ? "true" : "false",
+                ["IncludeAMC"] = includeEmployees ? "true" : "false"
             });
         var http = httpFactory.CreateClient(Name);
         var response = await http.GetAsync(url, ct);
@@ -63,15 +70,26 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         if (peopleEntries is null)
             throw new Exception($"Failed to deserialize response for SearchPeople: {response.Content}");
 
-        return peopleEntries.Where(p =>
-                (!string.IsNullOrEmpty(p.EmployeeUvAnetId) || !string.IsNullOrEmpty(p.StudentId)) &&
-                !string.IsNullOrEmpty(p.Email))
-            .Select(p => new UserSearchResult((p.EmployeeUvAnetId ?? p.StudentId)!,
-                p.FullName,
-                p.Email!,
-                DataNoseDirectoryKeys.SourceKey,
-                Organization: CreateOrganization(p.Department)));
+        var results = new List<UserSearchResult>();
+        foreach (var person in peopleEntries.Where(p => !string.IsNullOrWhiteSpace(p.Email)))
+        {
+            var employeeId = scope == null ? person.EmployeeUvAnetId ?? person.StudentId : person.EmployeeUvAnetId;
+            var matchesEmployeeSearch = scope == null || person.IsActiveEmployee ||
+                                        string.Equals(person.Department, "AMC", StringComparison.OrdinalIgnoreCase);
+            if (includeEmployees && matchesEmployeeSearch && !string.IsNullOrWhiteSpace(employeeId))
+                results.Add(CreateSearchResult(person, employeeId));
+
+            // Match the username format used by the UvA SIS import.
+            if (includeStudents && person.IsActiveStudent && !string.IsNullOrWhiteSpace(person.StudentId))
+                results.Add(CreateSearchResult(person, person.StudentId.PadLeft(7, '0')));
+        }
+
+        return results;
     }
+
+    private static UserSearchResult CreateSearchResult(PeopleIndexEntry person, string userName) =>
+        new(userName, person.FullName, person.Email!, DataNoseDirectoryKeys.SourceKey,
+            Organization: CreateOrganization(person.Department));
 
     public async Task<Organization?> GetOrganizationForUser(string uid, CancellationToken ct = default)
     {
@@ -112,10 +130,7 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
 
     // ReSharper disable ClassNeverInstantiated.Local
 
-    private record GetRolesByUserResponse(GetRolesByUserResponse.RoleDto[] Roles)
-    {
-        public record RoleDto(string Name, string? DepartmentCode);
-    }
+    private record GetRolesByUserResponse(string[]? Actions);
 
     private record GetOrganizationForUserResponse(string? Department);
 

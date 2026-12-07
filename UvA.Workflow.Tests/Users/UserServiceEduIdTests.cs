@@ -19,11 +19,13 @@ public class UserServiceEduIdTests
         Mock<IDataNoseApiClient> dataNoseApiClientMock,
         Mock<IUserRepository> userRepositoryMock,
         Mock<IOrganizationService> organizationServiceMock,
-        ILogger<UserService>? logger = null)
+        ILogger<UserService>? logger = null,
+        IMemoryCache? cache = null,
+        ModelService? model = null)
         => new(Mock.Of<ICurrentUserAccessor>(),
             userRepositoryMock.Object,
             organizationServiceMock.Object,
-            new MemoryCache(new MemoryCacheOptions()),
+            cache ?? new MemoryCache(new MemoryCacheOptions()),
             [
                 new DataNoseUserDirectory(dataNoseApiClientMock.Object),
                 new EduIdUserDirectory()
@@ -33,7 +35,7 @@ public class UserServiceEduIdTests
                 new RepositoryUserSearchSource(userRepositoryMock.Object)
             ],
             Mock.Of<IWorkflowInstanceRepository>(),
-            new ModelService(UnitTestsHelpers.CreateModelParser()),
+            model ?? new ModelService(UnitTestsHelpers.CreateModelParser()),
             logger ?? Mock.Of<ILogger<UserService>>());
 
     [Fact]
@@ -55,7 +57,7 @@ public class UserServiceEduIdTests
         var roles = await service.GetRoles(user, CancellationToken.None);
 
         Assert.Empty(roles);
-        dataNoseApiClientMock.Verify(c => c.GetRolesByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        dataNoseApiClientMock.Verify(c => c.GetActionsByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -66,7 +68,7 @@ public class UserServiceEduIdTests
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
 
-        dataNoseApiClientMock.Setup(c => c.SearchPeople("query", CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.SearchPeople("query", null, CancellationToken.None))
             .ReturnsAsync([
                 new UserSearchResult("internal-1", "Internal One", "duplicate@example.org",
                     DataNoseDirectoryKeys.SourceKey),
@@ -99,7 +101,7 @@ public class UserServiceEduIdTests
             ]);
 
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
-        var results = (await service.FindUsers("query", true, CancellationToken.None)).ToArray();
+        var results = (await service.FindUsers("query", true, ct: CancellationToken.None)).ToArray();
 
         Assert.Collection(results,
             result =>
@@ -126,13 +128,30 @@ public class UserServiceEduIdTests
     }
 
     [Fact]
+    public async Task FindUsers_IncludingStudentsAndEmployees_KeepsDistinctLoginsWithSameEmail()
+    {
+        var client = new Mock<IDataNoseApiClient>();
+        var scope = new UserSearchScope(IncludeEmployees: true, IncludeStudents: true);
+        client.Setup(c => c.SearchPeople("dual", scope, CancellationToken.None))
+            .ReturnsAsync([
+                new UserSearchResult("employee-login", "Dual Identity", "dual@uva.nl", DataNoseDirectoryKeys.SourceKey),
+                new UserSearchResult("student-login", "Dual Identity", "dual@uva.nl", DataNoseDirectoryKeys.SourceKey)
+            ]);
+        var service = CreateService(client, new Mock<IUserRepository>(), new Mock<IOrganizationService>());
+
+        var users = await service.FindUsers("dual", false, scope, CancellationToken.None);
+
+        Assert.Equal(["employee-login", "student-login"], users.Select(user => user.UserName));
+    }
+
+    [Fact]
     public async Task FindUsers_PassesQueryThroughToRepositorySearch()
     {
         var dataNoseApiClientMock = new Mock<IDataNoseApiClient>();
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
         var query = "Doctor";
-        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, null, CancellationToken.None))
             .ReturnsAsync([]);
         userRepositoryMock.Setup(r => r.SearchByQueryAndProvider(query, "eduid", CancellationToken.None))
             .ReturnsAsync([
@@ -146,7 +165,7 @@ public class UserServiceEduIdTests
             ]);
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
 
-        var result = Assert.Single(await service.FindUsers(query, true, CancellationToken.None));
+        var result = Assert.Single(await service.FindUsers(query, true, ct: CancellationToken.None));
 
         Assert.Equal("doctor@amsterdamumc.nl", result.Email);
         userRepositoryMock.Verify(r => r.SearchByQueryAndProvider(query, "eduid", CancellationToken.None), Times.Once);
@@ -159,13 +178,13 @@ public class UserServiceEduIdTests
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
         var query = "student@uv";
-        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, null, CancellationToken.None))
             .ReturnsAsync([]);
         userRepositoryMock.Setup(r => r.SearchByQueryAndProvider(query, "eduid", CancellationToken.None))
             .ReturnsAsync([]);
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
 
-        Assert.Empty(await service.FindUsers(query, true, CancellationToken.None));
+        Assert.Empty(await service.FindUsers(query, true, ct: CancellationToken.None));
 
         userRepositoryMock.Verify(r => r.SearchByQueryAndProvider(query, "eduid", CancellationToken.None), Times.Once);
     }
@@ -177,7 +196,7 @@ public class UserServiceEduIdTests
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
         var query = "uva.nl";
-        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, null, CancellationToken.None))
             .ReturnsAsync([
                 new UserSearchResult("student-123",
                     "Student Name",
@@ -188,7 +207,7 @@ public class UserServiceEduIdTests
             .ReturnsAsync([]);
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
 
-        var result = Assert.Single(await service.FindUsers(query, true, CancellationToken.None));
+        var result = Assert.Single(await service.FindUsers(query, true, ct: CancellationToken.None));
 
         Assert.Equal(DataNoseDirectoryKeys.SourceKey, result.SourceKey);
     }
@@ -199,7 +218,7 @@ public class UserServiceEduIdTests
         var dataNoseApiClientMock = new Mock<IDataNoseApiClient>();
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
-        dataNoseApiClientMock.Setup(c => c.SearchPeople("query", CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.SearchPeople("query", null, CancellationToken.None))
             .ReturnsAsync([
                 new UserSearchResult("internal-1", "Internal One", "duplicate@example.org",
                     DataNoseDirectoryKeys.SourceKey),
@@ -225,7 +244,7 @@ public class UserServiceEduIdTests
             ]);
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
 
-        var results = (await service.FindUsers("query", false, CancellationToken.None)).ToArray();
+        var results = (await service.FindUsers("query", false, ct: CancellationToken.None)).ToArray();
 
         Assert.Collection(results,
             result => Assert.Equal("internal-1", result.UserName),
@@ -239,13 +258,13 @@ public class UserServiceEduIdTests
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
         var query = "student@uv";
-        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.SearchPeople(query, null, CancellationToken.None))
             .ReturnsAsync([]);
         userRepositoryMock.Setup(r => r.SearchByQueryAndProvider(query, "eduid", CancellationToken.None))
             .ReturnsAsync([]);
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
 
-        Assert.Empty(await service.FindUsers(query, true, CancellationToken.None));
+        Assert.Empty(await service.FindUsers(query, true, ct: CancellationToken.None));
 
         userRepositoryMock.Verify(r => r.SearchByQueryAndProvider(query, "eduid", CancellationToken.None), Times.Once);
     }
@@ -364,9 +383,10 @@ public class UserServiceEduIdTests
         var dataNoseApiClientMock = new Mock<IDataNoseApiClient>();
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
-        dataNoseApiClientMock.Setup(c => c.GetRolesByUser("internal-123", CancellationToken.None))
-            .ReturnsAsync(["Coordinator"]);
-        var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock);
+        dataNoseApiClientMock.Setup(c => c.GetActionsByUser("internal-123", CancellationToken.None))
+            .ReturnsAsync(["ManageWorkflows"]);
+        var model = new ModelService(UnitTestsHelpers.CreateModelParser(), [new Role { Name = "ManageWorkflows" }]);
+        var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock, model: model);
         var user = new User
         {
             UserName = "internal-123",
@@ -378,8 +398,45 @@ public class UserServiceEduIdTests
 
         var roles = (await service.GetRoles(user, CancellationToken.None)).ToArray();
 
-        Assert.Equal(["Coordinator"], roles);
-        dataNoseApiClientMock.Verify(c => c.GetRolesByUser("internal-123", CancellationToken.None), Times.Once);
+        Assert.Equal(["ManageWorkflows"], roles);
+        dataNoseApiClientMock.Verify(c => c.GetActionsByUser("internal-123", CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetRoles_InternalUser_MatchesCachedActionsAgainstTheCurrentBaseline()
+    {
+        var client = new Mock<IDataNoseApiClient>();
+        var repository = new Mock<IUserRepository>();
+        var organizations = new Mock<IOrganizationService>();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var user = new User { UserName = "internal-123", ProviderKey = UserProviderKeys.Internal };
+        client.Setup(c => c.GetActionsByUser(user.UserName, CancellationToken.None))
+            .ReturnsAsync(["manageworkflows", "ApiSearchPeople"]);
+
+        var before = CreateService(client, repository, organizations, cache: cache);
+        Assert.Empty(await before.GetRoles(user));
+
+        var model = new ModelService(UnitTestsHelpers.CreateModelParser(),
+            [new Role { Name = "ManageWorkflows" }]);
+        var after = CreateService(client, repository, organizations, cache: cache, model: model);
+        Assert.Equal(["ManageWorkflows"], await after.GetRoles(user));
+        client.Verify(c => c.GetActionsByUser(user.UserName, CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetRoles_EduIdUser_DoesNotReuseCachedDataNoseRoles()
+    {
+        var client = new Mock<IDataNoseApiClient>();
+        var model = new ModelService(UnitTestsHelpers.CreateModelParser(), [new Role { Name = "ManageWorkflows" }]);
+        var service = CreateService(client, new Mock<IUserRepository>(), new Mock<IOrganizationService>(),
+            model: model);
+        const string userName = "same-user-name";
+        client.Setup(c => c.GetActionsByUser(userName, CancellationToken.None)).ReturnsAsync(["ManageWorkflows"]);
+
+        var internalUser = new User { UserName = userName, ProviderKey = UserProviderKeys.Internal };
+        var externalUser = new User { UserName = userName, ProviderKey = EduIdDirectoryKeys.ProviderKey };
+        Assert.Equal(["ManageWorkflows"], await service.GetRoles(internalUser));
+        Assert.Empty(await service.GetRoles(externalUser));
     }
 
     [Fact]
@@ -388,7 +445,7 @@ public class UserServiceEduIdTests
         var dataNoseApiClientMock = new Mock<IDataNoseApiClient>();
         var userRepositoryMock = new Mock<IUserRepository>();
         var organizationServiceMock = new Mock<IOrganizationService>();
-        dataNoseApiClientMock.Setup(c => c.GetRolesByUser("internal-123", CancellationToken.None))
+        dataNoseApiClientMock.Setup(c => c.GetActionsByUser("internal-123", CancellationToken.None))
             .ThrowsAsync(new HttpRequestException("GetRolesForUser failed: 401 Unauthorized. Body:"));
         var logger = new Mock<ILogger<UserService>>();
         var service = CreateService(dataNoseApiClientMock, userRepositoryMock, organizationServiceMock, logger.Object);
@@ -442,7 +499,7 @@ public class UserServiceEduIdTests
         var roles = await service.GetRoles(user, CancellationToken.None);
 
         Assert.Empty(roles);
-        dataNoseApiClientMock.Verify(c => c.GetRolesByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        dataNoseApiClientMock.Verify(c => c.GetActionsByUser(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 }
