@@ -112,7 +112,7 @@ public class AssessmentDtoFactory(
 
             var sourceForms = formSources
                 .Select(source => FormDto.Create(
-                    source.Form, formContexts[source.Form], owner.Id, allowedHidden))
+                    source.Form, formContexts[source.Form], owner.Id, allowedActions))
                 .ToArray();
 
             var formDto = sourceForms.Length > 0
