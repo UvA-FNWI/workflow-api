@@ -16,7 +16,7 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         PropertyNameCaseInsensitive = true
     };
 
-    public async Task<IEnumerable<string>> GetRolesByUser(string userId, CancellationToken ct = default)
+    public async Task<IEnumerable<string>> GetActionsByUser(string userId, CancellationToken ct = default)
     {
         var url = QueryHelpers.AddQueryString(
             "api/Common/Roles/GetRolesForUser",
@@ -36,7 +36,8 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
         var dto = await response.Content.ReadFromJsonAsync<GetRolesByUserResponse>(JsonOptions, ct);
         if (dto is null)
             throw new Exception($"Failed to deserialize response for GetRolesForUser: {response.Content}");
-        return dto.Roles.Select(r => r.Name).Distinct();
+
+        return dto.Actions ?? [];
     }
 
     public async Task<IEnumerable<UserSearchResult>> SearchPeople(string query, UserSearchScope? scope = null,
@@ -129,10 +130,7 @@ public class DataNoseApiClient(IHttpClientFactory httpFactory) : IDataNoseApiCli
 
     // ReSharper disable ClassNeverInstantiated.Local
 
-    private record GetRolesByUserResponse(GetRolesByUserResponse.RoleDto[] Roles)
-    {
-        public record RoleDto(string Name, string? DepartmentCode);
-    }
+    private record GetRolesByUserResponse(string[]? Actions);
 
     private record GetOrganizationForUserResponse(string? Department);
 
