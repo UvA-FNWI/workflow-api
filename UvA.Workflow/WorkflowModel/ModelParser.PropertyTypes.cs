@@ -1,10 +1,11 @@
+using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace UvA.Workflow.WorkflowModel;
 
 public partial class ModelParser
 {
-    private IDeserializer CreateDeserializer(string[] folders)
+    private IDeserializer CreateDeserializer(string[] folders, bool allowLegacyDraftSyntax)
     {
         // Only names and embedded status are needed before reading the typed properties.
         var headerReader = new DeserializerBuilder()
@@ -47,6 +48,17 @@ public partial class ModelParser
                 {
                     ["type"] = typeof(ChoicePropertyDefinition)
                 });
+                if (allowLegacyDraftSyntax)
+                {
+                    options.AddUniqueKeyTypeDiscriminator<Condition>(new Dictionary<string, Type>
+                    {
+                        ["logical"] = typeof(LegacyLogicalCondition)
+                    });
+                    options.AddUniqueKeyTypeDiscriminator<Column>(new Dictionary<string, Type>
+                    {
+                        ["currentStep"] = typeof(LegacyCurrentStepColumn)
+                    });
+                }
             }).Build();
     }
 

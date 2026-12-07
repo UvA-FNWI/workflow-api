@@ -79,7 +79,7 @@ internal sealed partial class DraftWorkspace
     {
         Files = files;
         _project = project;
-        Parser = new ModelParser(new DictionaryProvider(files));
+        Parser = new ModelParser(new DictionaryProvider(files), allowLegacyDraftSyntax: true);
         var definitions = Parser.WorkflowDefinitions;
         _definition = definitions.Values.Single(definition => Folder(definition) == project.Folder);
         _shared = definitions.Values.Any(definition => definition.InheritsFrom == _definition.Name);

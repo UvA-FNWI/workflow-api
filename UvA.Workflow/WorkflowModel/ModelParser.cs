@@ -49,11 +49,11 @@ public partial class ModelParser
     private List<EmailTemplate> EmailTemplates { get; }
     private List<EmailContentBlock> NamedEmailBlocks { get; }
 
-    public ModelParser(IContentProvider contentProvider)
+    public ModelParser(IContentProvider contentProvider, bool allowLegacyDraftSyntax = false)
     {
         _contentProvider = contentProvider;
         var folders = GetWorkflowDefinitionFolders().ToArray();
-        _deserializer = CreateDeserializer(folders);
+        _deserializer = CreateDeserializer(folders, allowLegacyDraftSyntax);
         GlobalRoles = Read<Role>();
         Services = Read<Service>();
         ValidateServices(Services);
@@ -701,7 +701,8 @@ public partial class ModelParser
             }
         }
 
-        if (screen.Grouping != null)
+        // The currentStep column predates screen grouping validation. Keep its saved group mappings for draft previews.
+        if (screen.Grouping != null && !screen.Columns.Any(column => column is LegacyCurrentStepColumn))
             ValidateScreenGrouping(screen, workflowDefinition);
     }
 

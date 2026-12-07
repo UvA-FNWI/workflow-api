@@ -44,6 +44,61 @@ public class WorkflowDraftsControllerTests
     private static readonly string Id = $"{BaseSha}-{new string('d', 32)}";
 
     [Fact]
+    public async Task DraftWorkspace_LoadsLegacyConditionsAndScreenColumns()
+    {
+        const string condition = """
+                                 logical:
+                                   operator: And
+                                   children:
+                                     - event: Cancel
+                                     - event: Stop
+                                 """;
+        const string review = """
+                              ends:
+                                logical:
+                                  operator: And
+                                  children:
+                                    - IsWorkflowCancelled
+                                    - not: true
+                                      logical:
+                                        operator: Or
+                                        children:
+                                          - event: Reopened
+                                          - event: Resumed
+                              """;
+        const string overview = """
+                                columns:
+                                  - currentStep: true
+                                grouping:
+                                  groups:
+                                    - name: active
+                                      title: Active
+                                      steps: [Review, RetiredStep]
+                                """;
+        using var github = new GitHub
+        {
+            Head = BaseSha,
+            Entity = "name: Example\ninheritsFrom: Base\ntitlePlural: Examples\nsteps: [Review]\n",
+            AdditionalFiles = new()
+            {
+                ["Common/Conditions/IsWorkflowCancelled.yaml"] = condition,
+                [Folder + "/Steps/Review.yaml"] = review,
+                [Folder + "/Screens/Overview.yaml"] = overview
+            }
+        };
+
+        var workspace = await Controller(github, "editor").GetWorkspace("example", Id, CancellationToken.None);
+
+        var completion = Assert.IsType<DraftCompletionRule>(Assert.Single(workspace.Steps).Completion);
+        Assert.Equal("all", completion.Kind);
+        Assert.Equal("IsWorkflowCancelled", completion.Children[0].Label?.En);
+        var alternatives = completion.Children[1];
+        Assert.Equal("any", alternatives.Kind);
+        Assert.True(alternatives.Negated);
+        Assert.Equal(["Reopened", "Resumed"], alternatives.Children.Select(child => child.Label?.En));
+    }
+
+    [Fact]
     public async Task Draft_SurvivesLostResponsesThroughSaveProposalAndMerge()
     {
         using var github = new GitHub();
@@ -522,6 +577,11 @@ public class WorkflowDraftsControllerTests
         public string? OverrideFields { get; init; }
         public string BaseForm { get; init; } = Form;
 
+        public string Entity { get; init; } =
+            "name: Example\ninheritsFrom: Base\ntitlePlural: Examples\nproperties: []\n";
+
+        public Dictionary<string, string> AdditionalFiles { get; init; } = new();
+
         public HttpClient NewClient()
         {
             return new(this, disposeHandler: false)
@@ -714,14 +774,15 @@ public class WorkflowDraftsControllerTests
             {
                 Write("Projects/Base/Entity.yaml",
                     "name: Base\ntitlePlural: Examples\nproperties:\n  - name: Inherited\n    type: String\n    text: Shared label\n");
-                Write(Folder + "/Entity.yaml",
-                    "name: Example\ninheritsFrom: Base\ntitlePlural: Examples\nproperties: []\n");
+                Write(Folder + "/Entity.yaml", Entity);
                 if (shared)
                     Write("Projects/Other/Entity.yaml", "name: Other\ninheritsFrom: Example\ntitlePlural: Others\n");
                 Write(FieldsPath, draft ? OverrideFields ?? _savedFields : Fields);
                 Write(SecondFormPath, "pages:\n  - name: Followup\n    elements:\n      - text: Follow-up text\n");
                 if (!MissingArchiveForm)
                     Write(FormPath, draft ? _savedForm : BaseForm);
+                foreach (var (path, text) in AdditionalFiles)
+                    Write(path, text);
 
                 void Write(string path, string text)
                 {
