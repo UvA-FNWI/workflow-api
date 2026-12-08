@@ -14,10 +14,14 @@ public class CanvasClaimsResolver(
 
         var existingUser = await userService.GetUser(launchInfo.UvanetId, CancellationToken.None);
         var existingPicture = existingUser?.Picture;
+        var displayName = launchInfo.DisplayName;
+        if (string.Equals(displayName, launchInfo.UvanetId, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(existingUser?.DisplayName))
+            displayName = existingUser.DisplayName;
 
         var user = await userService.AddOrUpdateUser(
             launchInfo.UvanetId,
-            launchInfo.DisplayName,
+            displayName,
             launchInfo.Email,
             UserProviderKeys.Internal,
             organization,
