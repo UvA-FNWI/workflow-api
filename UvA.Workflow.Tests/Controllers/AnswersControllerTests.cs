@@ -146,18 +146,12 @@ public class AnswersControllerTests : ControllerTestsBase
     [Theory]
     [InlineData("0123456", false)]
     [InlineData("employee", true)]
-    public async Task Answers_SaveAnswer_EnforcesEmployeeSource(string userName, bool eligible)
+    public async Task Answers_SaveAnswer_EnforcesConfiguredSource(string userName, bool eligible)
     {
         var (controller, instance) = BuildControllerWithRoles(["Student"], "Start");
         var reviewer = Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Reviewer"));
-        reviewer.UserSources =
-        [
-            new DataNoseUserSource
-            {
-                SearchOptions = new DataNoseSearchOptions { Include = [UserSearchGroup.Employees] }
-            }
-        ];
-        var scope = new UserSearchScope(IncludeEmployees: true, IncludeStudents: false);
+        var source = new CampusUserSource { Name = CampusUserSource.ServiceName, Campus = "Science Park" };
+        reviewer.UserSources = [source];
         var employee = new User
         {
             Id = ObjectId.GenerateNewId().ToString(),
@@ -165,7 +159,7 @@ public class AnswersControllerTests : ControllerTestsBase
             DisplayName = "Directory Name",
             Email = "directory@example.org"
         };
-        _userServiceMock.Setup(s => s.FindSearchUser(userName, false, scope, _ct))
+        _userServiceMock.Setup(s => s.FindUserForSource(userName, false, source, _ct))
             .ReturnsAsync(eligible
                 ? new UserSearchResult(employee.UserName, employee.DisplayName, employee.Email, "datanose")
                 : null);
@@ -199,7 +193,7 @@ public class AnswersControllerTests : ControllerTestsBase
                 It.IsAny<UpdateDefinition<WorkflowInstance>>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
-        _userServiceMock.Verify(s => s.FindSearchUser(userName, false, scope, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUserForSource(userName, false, source, _ct), Times.Once);
     }
 
     [Theory]

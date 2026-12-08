@@ -1,6 +1,6 @@
 namespace UvA.Workflow.Users;
 
-public class RepositoryUserSearchSource(IUserRepository userRepository) : IUserSearchSource
+public class RepositoryUserSearchProvider(IUserRepository userRepository) : IUserSearchProvider
 {
     private const string EduIdProviderKey = "eduid";
 

@@ -1,19 +1,19 @@
+using UvA.Workflow.WorkflowModel;
+
 namespace UvA.Workflow.Users.DataNose;
 
 public static class ServiceRegistations
 {
-    /// <summary>
-    /// Registers the DataNose API client and its configuration options into the service collection.
-    /// </summary>
-    /// <param name="services">The service collection to which the DataNose API client will be added.</param>
-    /// <param name="configuration">The application configuration used to bind the options for the DataNose API client.</param>
-    /// <returns>The modified service collection with the DataNose API client registered.</returns>
     public static IServiceCollection AddWorkflowDataNoseUsers(this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration? configuration)
     {
+        services.AddSingleton(new UserSourceType(DataNoseUserSource.ServiceName, typeof(DataNoseUserSource)));
+        if (configuration == null)
+            return services;
+
         services.AddScoped<IDataNoseApiClient, DataNoseApiClient>();
         services.AddScoped<IUserDirectory, DataNoseUserDirectory>();
-        services.AddScoped<IUserSearchSource, DataNoseUserSearchSource>();
+        services.AddScoped<IUserSearchProvider, DataNoseUserSearchProvider>();
         services.AddSingleton<ILoginMethodClassifier, DataNoseLoginMethodClassifier>();
 
         var section = configuration.GetSection(DataNoseApiClientOptions.Section);

@@ -4,7 +4,7 @@ namespace UvA.Workflow.WorkflowModel;
 
 public partial class ModelParser
 {
-    private IDeserializer CreateDeserializer(string[] folders)
+    private IDeserializer CreateDeserializer(string[] folders, IEnumerable<UserSourceType> userSourceTypes)
     {
         // Only names and embedded status are needed before reading the typed properties.
         var headerReader = new DeserializerBuilder()
@@ -42,7 +42,7 @@ public partial class ModelParser
                 options.AddKeyValueTypeDiscriminator<UserSourceDefinition>("type",
                     UserSourceDefinition.KnownTypes.ToDictionary());
                 options.AddKeyValueTypeDiscriminator<UserSourceDefinition>("name",
-                    ServiceUserSource.KnownServices.ToDictionary());
+                    userSourceTypes.ToDictionary(source => source.ServiceName, source => source.DefinitionType));
                 options.AddUniqueKeyTypeDiscriminator<PropertyDefinition>(new Dictionary<string, Type>
                 {
                     ["type"] = typeof(ChoicePropertyDefinition)

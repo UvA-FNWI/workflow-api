@@ -34,7 +34,8 @@ public class WorkflowConfigLoader(
     IOptions<ConfiguredMigrationOptions> migrationOptions,
     IOptions<WorkflowSourceOptions> options,
     ConfigChangeFeed changeFeed,
-    ILogger<WorkflowConfigLoader> logger)
+    ILogger<WorkflowConfigLoader> logger,
+    IEnumerable<UserSourceType> userSourceTypes)
 {
     // Repo-root-relative path to the default mail layout; read alongside, but outside, the workflow model.
     public const string LayoutPath = "Layouts/default.html";
@@ -149,8 +150,8 @@ public class WorkflowConfigLoader(
             var layoutPath = Path.Combine(_opts.LocalPath, LayoutPath);
             if (!File.Exists(layoutPath))
                 throw new FileNotFoundException($"Default mail layout not found: {layoutPath}", layoutPath);
-            return (new ModelParser(new FileSystemProvider(_opts.LocalPath)), await File.ReadAllTextAsync(layoutPath),
-                null);
+            return (new ModelParser(new FileSystemProvider(_opts.LocalPath), userSourceTypes),
+                await File.ReadAllTextAsync(layoutPath), null);
         }
 
         if (string.IsNullOrWhiteSpace(_opts.RepoUrl))
@@ -165,7 +166,7 @@ public class WorkflowConfigLoader(
         // ReadTarballAsync whitelists to yaml + the layout, so pulling the layout out leaves exactly the yaml.
         if (!files.Remove(LayoutPath, out var layout) || string.IsNullOrWhiteSpace(layout))
             throw new FileNotFoundException($"Default mail layout not found: {LayoutPath}", LayoutPath);
-        return (new ModelParser(new DictionaryProvider(files)), layout, sha);
+        return (new ModelParser(new DictionaryProvider(files), userSourceTypes), layout, sha);
     }
 
     // Resolve @ref to a commit and pull its yaml + layout files into memory, keyed by their repo-root-relative

@@ -150,7 +150,7 @@ public class UserService(
     IOrganizationService organizationService,
     IMemoryCache cache,
     IEnumerable<IUserDirectory> userDirectories,
-    IEnumerable<IUserSearchSource> userSearchSources,
+    IEnumerable<IUserSearchProvider> userSearchProviders,
     IWorkflowInstanceRepository instanceRepository,
     ModelService modelService,
     ILogger<UserService> logger
@@ -158,7 +158,7 @@ public class UserService(
 {
     private readonly IMemoryCache _cache = cache;
     private readonly IReadOnlyList<IUserDirectory> _userDirectories = userDirectories.ToList();
-    private readonly IReadOnlyList<IUserSearchSource> _userSearchSources = userSearchSources.ToList();
+    private readonly IReadOnlyList<IUserSearchProvider> _userSearchProviders = userSearchProviders.ToList();
     private static string GetCacheKeyForRoles(string providerKey, string userName) => $"roles:{providerKey}:{userName}";
     private static TimeSpan RolesCacheExpiration => TimeSpan.FromMinutes(15);
 
@@ -240,13 +240,27 @@ public class UserService(
     public async Task<IEnumerable<UserSearchResult>> FindUsers(string query, bool includeExternalUsers,
         UserSearchScope? scope = null, CancellationToken ct = default)
     {
-        var resultsBySource = await Task.WhenAll(_userSearchSources.Select(searchSource =>
+        var resultsBySource = await Task.WhenAll(_userSearchProviders.Select(searchSource =>
             searchSource.FindUsers(query, scope, ct)));
+        return MergeSearchResults(resultsBySource, includeExternalUsers,
+            scope is { IncludeEmployees: true, IncludeStudents: true });
+    }
 
+    public async Task<IEnumerable<UserSearchResult>> FindUsersForSource(string query, bool includeExternalUsers,
+        ServiceUserSource source, CancellationToken ct)
+    {
+        var providers = GetSearchProviders(source).ToArray();
+        var results = await Task.WhenAll(providers.Select(provider => provider.FindUsersForSource(query, source, ct)));
+        return MergeSearchResults(results, includeExternalUsers,
+            providers.Any(provider => provider.AllowsSharedEmail(source)));
+    }
+
+    private static IEnumerable<UserSearchResult> MergeSearchResults(IEnumerable<UserSearchResult>[] resultsBySource,
+        bool includeExternalUsers, bool allowSharedEmail)
+    {
         var results = new List<UserSearchResult>();
         var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenUserNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var includeBothGroups = scope is { IncludeEmployees: true, IncludeStudents: true };
 
         foreach (var users in resultsBySource)
         {
@@ -256,7 +270,7 @@ public class UserService(
                     continue;
 
                 if (!string.IsNullOrWhiteSpace(user.Email) && !seenEmails.Add(user.Email) &&
-                    (!includeBothGroups || user.IsExternal))
+                    (!allowSharedEmail || user.IsExternal))
                     continue;
 
                 if (!seenUserNames.Add(user.UserName))
@@ -269,18 +283,21 @@ public class UserService(
         return results;
     }
 
-    public async Task<UserSearchResult?> FindSearchUser(string userName, bool includeExternalUsers,
-        UserSearchScope? scope = null, CancellationToken ct = default)
+    public async Task<UserSearchResult?> FindUserForSource(string userName, bool includeExternalUsers,
+        ServiceUserSource source, CancellationToken ct)
     {
-        foreach (var source in _userSearchSources)
+        foreach (var provider in GetSearchProviders(source))
         {
-            var user = await source.FindUser(userName, scope, ct);
+            var user = await provider.FindUserForSource(userName, source, ct);
             if (user != null && (includeExternalUsers || !user.IsExternal))
                 return user;
         }
 
         return null;
     }
+
+    private IEnumerable<IUserSearchProvider> GetSearchProviders(ServiceUserSource source)
+        => _userSearchProviders.Where(provider => provider.Name is null || provider.Name == source.Name);
 
     public async Task<Organization?> GetOrganizationForUser(string uid, CancellationToken ct = default)
     {

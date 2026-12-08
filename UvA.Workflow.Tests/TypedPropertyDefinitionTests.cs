@@ -1,3 +1,4 @@
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Tools;
 
 namespace UvA.Workflow.Tests;
@@ -137,9 +138,8 @@ public class TypedPropertyDefinitionTests
                                           sources: [Reviewer]
                                           userSources:
                                             - type: Service
-                                              name: DataNose
-                                              searchOptions:
-                                                include: [Students]
+                                              name: CampusDirectory
+                                              campus: Science Park
                                             - type: Property
                                               property: Coordinator
                                             - type: Property
@@ -151,7 +151,7 @@ public class TypedPropertyDefinitionTests
                                               - name: Supervisors
                                                 type: '[User]'
                                             """
-        }));
+        }), [CampusUserSource.Registration]);
 
         var property = Assert.IsType<UserPropertyDefinition>(
             parser.WorkflowDefinitions["Project"].Properties.Get("Contact"));
@@ -160,13 +160,10 @@ public class TypedPropertyDefinitionTests
         Assert.Collection(property.UserSources!,
             source =>
             {
-                var service = Assert.IsType<DataNoseUserSource>(source);
+                var service = Assert.IsType<CampusUserSource>(source);
                 Assert.Equal("Service", service.Type);
-                Assert.Equal("DataNose", service.Name);
-                var options = service.SearchOptions;
-                Assert.NotNull(options);
-                Assert.True(options.ToScope().IncludeStudents);
-                Assert.False(options.ToScope().IncludeEmployees);
+                Assert.Equal(CampusUserSource.ServiceName, service.Name);
+                Assert.Equal("Science Park", service.Campus);
             },
             source => Assert.Equal("Coordinator", Assert.IsType<PropertyUserSource>(source).Property),
             source => Assert.Equal("Course.Supervisors", Assert.IsType<PropertyUserSource>(source).Property));

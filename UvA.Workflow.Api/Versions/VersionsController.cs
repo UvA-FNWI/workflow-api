@@ -12,7 +12,8 @@ public class VersionsController(
     RightsService rightsService,
     IOptions<WorkflowSourceOptions> options,
     ConfigChangeFeed changeFeed,
-    ILogger<VersionsController> logger)
+    ILogger<VersionsController> logger,
+    IEnumerable<UserSourceType> userSourceTypes)
     : ApiControllerBase
 {
     /// Local development stream; sends the current revision and subsequent successful baseline installs.
@@ -90,7 +91,7 @@ public class VersionsController(
             if (yamlFiles.Count == 0)
                 return BadRequest("Uploaded version must provide workflow .yaml files");
 
-            var parser = new ModelParser(new DictionaryProvider(yamlFiles));
+            var parser = new ModelParser(new DictionaryProvider(yamlFiles), userSourceTypes);
             modelServiceResolver.AddOrUpdate(version, parser, layout);
         }
         catch (Exception ex)

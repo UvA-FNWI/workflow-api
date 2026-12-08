@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Submissions.Dtos;
+using UvA.Workflow.Tests.Helpers;
 
 namespace UvA.Workflow.Tests;
 
@@ -256,7 +257,7 @@ public class FormDtoTests
             new UserPropertyDefinition
             {
                 Name = "Supervisor", Type = "User", AllowsExternalUsers = true,
-                UserSources = [new DataNoseUserSource(), new PropertyUserSource { Property = "Coordinator" }]
+                UserSources = [new CampusUserSource(), new PropertyUserSource { Property = "Coordinator" }]
             },
             new ChoicePropertyDefinition
             {

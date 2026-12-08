@@ -4,7 +4,11 @@ namespace UvA.Workflow.Users;
 
 public record UserSourceSearchGroup(string Label, UserSearchResult[] Users);
 
-public class UserSourceResolver(IUserService userService, InstanceService instanceService, ModelService modelService)
+public class UserSourceResolver(
+    IUserService userService,
+    InstanceService instanceService,
+    ModelService modelService,
+    IEnumerable<UserSourceType>? userSourceTypes = null)
 {
     public async Task<UserSourceSearchGroup[]> Search(WorkflowInstance instance, UserPropertyDefinition property,
         string? query, CancellationToken ct, string? containingProperty = null)
@@ -13,8 +17,14 @@ public class UserSourceResolver(IUserService userService, InstanceService instan
         if (term.Length < 2)
             return [];
 
-        var sources = property.UserSources ?? [new DataNoseUserSource()];
         var allowsExternalUsers = property.AllowsExternalUsers == true;
+        if (property.UserSources is not { } sources)
+        {
+            var label = userSourceTypes?.Take(2).ToArray() is [var sourceType] ? sourceType.ServiceName : "Users";
+            var users = await userService.FindUsers(term, allowsExternalUsers, ct: ct);
+            return [new UserSourceSearchGroup(label, users.ToArray())];
+        }
+
         var propertyUsers = await LoadPropertyUsers(instance, sources, containingProperty, ct);
         var seenUserNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var groups = new List<UserSourceSearchGroup>(sources.Length);
@@ -23,8 +33,8 @@ public class UserSourceResolver(IUserService userService, InstanceService instan
         {
             var (label, candidates) = source switch
             {
-                DataNoseUserSource dataNose => ("DataNose", await userService.FindUsers(term, allowsExternalUsers,
-                    dataNose.SearchOptions?.ToScope(), ct)),
+                ServiceUserSource service =>
+                    (service.Name, await userService.FindUsersForSource(term, allowsExternalUsers, service, ct)),
                 PropertyUserSource propertySource =>
                     (propertySource.Property, propertyUsers[propertySource.Property]
                         .Where(user => Matches(user, term)).Select(CreateResult)),
@@ -52,10 +62,9 @@ public class UserSourceResolver(IUserService userService, InstanceService instan
         if (propertyUser != null)
             return CreateResult(propertyUser);
 
-        foreach (var source in sources.OfType<DataNoseUserSource>())
+        foreach (var source in sources.OfType<ServiceUserSource>())
         {
-            var user = await userService.FindSearchUser(username, allowsExternalUsers, source.SearchOptions?.ToScope(),
-                ct);
+            var user = await userService.FindUserForSource(username, allowsExternalUsers, source, ct);
             if (user != null && (allowsExternalUsers || !user.IsExternal) &&
                 string.Equals(user.UserName, username, StringComparison.OrdinalIgnoreCase))
                 return user;

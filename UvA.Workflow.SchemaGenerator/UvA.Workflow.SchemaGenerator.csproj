@@ -5,6 +5,9 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <UserSecretsId>dotnet-UvA.Workflow.SchemaGenerator-21e0b9ba-f2c5-4bde-9edb-972f3aa9000e</UserSecretsId>
+        <!-- Keep the generator's own appsettings.json when referencing the API. -->
+        <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+        <_GetChildProjectCopyToPublishDirectoryItems>false</_GetChildProjectCopyToPublishDirectoryItems>
     </PropertyGroup>
 
     <ItemGroup>
@@ -18,5 +21,6 @@
 
     <ItemGroup>
       <ProjectReference Include="..\UvA.Workflow\UvA.Workflow.csproj" />
+      <ProjectReference Include="..\UvA.Workflow.Api\UvA.Workflow.Api.csproj" />
     </ItemGroup>
 </Project>

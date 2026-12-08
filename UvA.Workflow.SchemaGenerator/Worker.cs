@@ -5,14 +5,14 @@ using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.SchemaGenerator;
 
-public class Worker(IHostApplicationLifetime lifetime) : BackgroundService
+public class Worker(IHostApplicationLifetime lifetime, IEnumerable<UserSourceType> userSourceTypes) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var reader = new DocumentationReader();
         await reader.Load(stoppingToken);
         Type[] sharedTypes = [typeof(PropertyDefinition), typeof(Condition)];
-        var generator = new Generator(reader, sharedTypes);
+        var generator = new Generator(reader, sharedTypes) { UserSourceTypes = userSourceTypes };
 
         Type[] types =
         [
