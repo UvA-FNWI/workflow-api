@@ -478,6 +478,132 @@ public class EmailTemplateTests
         Assert.Contains("Missing template value 'note' for template 'Note'", exception.Message);
     }
 
+    private const string ChoiceTemplate = """
+                                          params:
+                                            - name: assessmentOutcome
+                                              type: AssessmentOutcome!
+                                              values:
+                                                - name: noAssessment
+                                                  text:
+                                                    en: no assessment
+                                                    nl: geen beoordeling
+                                                - name: nav
+                                                  text:
+                                                    en: a NAV
+                                                    nl: een NAV
+                                                - name: other
+                                          subject: ${assessmentOutcome}
+                                          body:
+                                            en: "Outcome: ${assessmentOutcome.text}"
+                                            nl: "Uitkomst: ${assessmentOutcome.text}"
+                                          """;
+
+    [Theory]
+    [InlineData("noAssessment", "no assessment", "geen beoordeling")]
+    [InlineData("nav", "a NAV", "een NAV")]
+    [InlineData("other", "other", "other")]
+    public void ModelParser_SubstitutesChoiceNameAndLocalizedText(
+        string selected, string english, string dutch)
+    {
+        var parser = Parse(new()
+        {
+            ["Common/Templates/Emails/Outcome.yaml"] = ChoiceTemplate,
+            ["Project/Emails/Welcome.yaml"] =
+                $"template: Outcome\nvalues:\n  assessmentOutcome: {selected}"
+        });
+
+        var email = GetEmail(parser);
+
+        Assert.Equal(selected, email.Subject!.En);
+        Assert.Equal($"Outcome: {english}", email.Body!.En);
+        Assert.Equal($"Uitkomst: {dutch}", email.Body.Nl);
+        Assert.Equal(selected, email.ResolvedTemplateValues!["assessmentOutcome"]);
+    }
+
+    [Fact]
+    public void ModelParser_RejectsInvalidChoice()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => Parse(new()
+        {
+            ["Common/Templates/Emails/Outcome.yaml"] = ChoiceTemplate,
+            ["Project/Emails/Welcome.yaml"] =
+                "template: Outcome\nvalues:\n  assessmentOutcome: invalid"
+        }));
+
+        Assert.Contains("Invalid choice 'invalid'", exception.Message);
+        Assert.Contains("assessmentOutcome", exception.Message);
+        Assert.Contains("Welcome", exception.Message);
+    }
+
+    [Fact]
+    public void ModelParser_RejectsMissingRequiredChoice()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => Parse(new()
+        {
+            ["Common/Templates/Emails/Outcome.yaml"] = ChoiceTemplate,
+            ["Project/Emails/Welcome.yaml"] = "template: Outcome"
+        }));
+
+        Assert.Contains("Missing required template parameter 'assessmentOutcome'", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("", "nav", "a NAV", "een NAV")]
+    [InlineData("\nvalues:\n  assessmentOutcome: noAssessment",
+        "noAssessment", "no assessment", "geen beoordeling")]
+    public void ModelParser_UsesDefaultChoiceUnlessConsumerOverridesIt(
+        string consumerValues, string selected, string english, string dutch)
+    {
+        var template = ChoiceTemplate.Replace(
+            "type: AssessmentOutcome!",
+            "type: AssessmentOutcome!\n    default: nav");
+
+        var parser = Parse(new()
+        {
+            ["Common/Templates/Emails/Outcome.yaml"] = template,
+            ["Project/Emails/Welcome.yaml"] = "template: Outcome" + consumerValues
+        });
+
+        var email = GetEmail(parser);
+
+        Assert.Equal(selected, email.ResolvedTemplateValues!["assessmentOutcome"]);
+        Assert.Equal($"Outcome: {english}", email.Body!.En);
+        Assert.Equal($"Uitkomst: {dutch}", email.Body.Nl);
+    }
+
+    [Fact]
+    public void ModelParser_RejectsInvalidDefaultChoice()
+    {
+        var template = ChoiceTemplate.Replace(
+            "type: AssessmentOutcome!",
+            "type: AssessmentOutcome!\n    default: invalid");
+
+        var exception = Assert.Throws<ArgumentException>(() => Parse(new()
+        {
+            ["Common/Templates/Emails/Outcome.yaml"] = template,
+            ["Project/Emails/Welcome.yaml"] = "template: Outcome"
+        }));
+
+        Assert.Contains("Invalid choice 'invalid'", exception.Message);
+    }
+
+    [Fact]
+    public void ModelParser_RejectsChoiceArrays()
+    {
+        var template = ChoiceTemplate.Replace(
+            "type: AssessmentOutcome!",
+            "type: '[AssessmentOutcome]!'");
+
+        var exception = Assert.Throws<ArgumentException>(() => Parse(new()
+        {
+            ["Common/Templates/Emails/Outcome.yaml"] = template,
+            ["Project/Emails/Welcome.yaml"] =
+                "template: Outcome\nvalues:\n  assessmentOutcome: [nav]"
+        }));
+
+        Assert.Contains("Choice arrays are not supported", exception.Message);
+    }
+
     private static ModelParser Parse(Dictionary<string, string> files, bool inheritFromBase = false)
     {
         files.TryAdd("Project/Entity.yaml", inheritFromBase
