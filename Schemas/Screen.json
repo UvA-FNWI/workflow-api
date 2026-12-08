@@ -88,6 +88,16 @@
           "type": "boolean",
           "description": "If true, this column becomes a link to the instance"
         },
+        "whenStopped": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Text styles for stopped rows. Omit to use the column default or use an empty list to clear it.",
+          "items": {
+            "$ref": "#/definitions/ScreenCellStyle"
+          }
+        },
         "property": {
           "type": [
             "null",
@@ -191,6 +201,14 @@
       "enum": [
         "Ascending",
         "Descending"
+      ]
+    },
+    "ScreenCellStyle": {
+      "type": "string",
+      "enum": [
+        "StrikeThrough",
+        "Bold",
+        "Muted"
       ]
     },
     "BilingualString": {

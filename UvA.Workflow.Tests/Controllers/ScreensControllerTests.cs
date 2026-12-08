@@ -145,7 +145,11 @@ public class ScreensControllerTests : ControllerTestsBase
     public async Task Screens_GetScreenData_ReturnsStoppedProgressWithoutCurrentStepColumn()
     {
         var definition = _modelService.WorkflowDefinitions["Project"];
-        definition.Screens.Add(new Screen { Name = "Titles", Columns = [new Column { Property = "Title" }] });
+        definition.Screens.Add(new Screen
+        {
+            Name = "Titles",
+            Columns = [new Column { Property = "Title", WhenStopped = [ScreenCellStyle.StrikeThrough] }]
+        });
         definition.StopWhen = new Condition
         {
             Or =
@@ -168,7 +172,10 @@ public class ScreensControllerTests : ControllerTestsBase
         var result = await controller.GetScreenData("Project", "Titles", _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        Assert.Equal("Title", Assert.Single(response.Columns).Property);
+        var column = Assert.Single(response.Columns);
+        Assert.Equal("Title", column.Property);
+        Assert.NotNull(column.WhenStopped);
+        Assert.Equal(ScreenCellStyle.StrikeThrough, Assert.Single(column.WhenStopped));
         Assert.Collection(response.Rows,
             row => AssertStoppedProgress(row, "Pause", "Paused in Software Engineering"),
             row => AssertStoppedProgress(row, "Cancel", "Stopped in Software Engineering"),

@@ -137,6 +137,13 @@ public enum ColumnType
     RelatedUsers
 }
 
+public enum ScreenCellStyle
+{
+    StrikeThrough,
+    Bold,
+    Muted
+}
+
 public class Column : Field
 {
     /// <summary>
@@ -168,6 +175,11 @@ public class Column : Field
     /// If true, this column becomes a link to the instance 
     /// </summary>
     public bool Link { get; set; }
+
+    /// <summary>
+    /// Optional text styles to apply to stopped rows.
+    /// </summary>
+    public ScreenCellStyle[]? WhenStopped { get; set; }
 
     public Column Clone()
     {
