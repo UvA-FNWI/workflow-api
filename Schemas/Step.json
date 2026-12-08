@@ -269,7 +269,8 @@
       "type": "string",
       "enum": [
         "Red",
-        "Green"
+        "Green",
+        "None"
       ]
     },
     "ProgressHeader": {

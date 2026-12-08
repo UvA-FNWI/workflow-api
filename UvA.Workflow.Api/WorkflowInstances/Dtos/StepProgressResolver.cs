@@ -18,7 +18,7 @@ public class StepProgressResolver(ModelService modelService)
         "Completed ({{ dateShort(LastEvent) }})", "Afgerond ({{ dateShort(LastEvent) }})"))!;
 
     private static readonly ProgressInformationDto StoppedProgress =
-        new(new BilingualString("Stopped", "Gestopt"), StatusColor.Red);
+        new(new BilingualString("Stopped", "Gestopt"), StatusColor.None);
 
     public StepHeaderStatusDto? ResolveHeader(Step step, WorkflowInstance instance)
         => ResolveHeader(step, ObjectContext.Create(instance, modelService));
@@ -94,7 +94,7 @@ public class StepProgressResolver(ModelService modelService)
         var template = stopWhen?.MessageTemplate ?? matchedCondition?.MessageTemplate;
 
         if (template != null)
-            return new ProgressInformationDto(template.Apply(context), StatusColor.Red, eventId);
+            return StoppedProgress with { Text = template.Apply(context), Event = eventId };
 
         var progress = StoppedProgress with { Event = eventId };
         if (GetStopEventDate(stopWhen, context) is not { } date)

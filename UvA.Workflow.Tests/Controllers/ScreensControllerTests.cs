@@ -124,7 +124,7 @@ public class ScreensControllerTests : ControllerTestsBase
                 var progress = Assert.IsType<ProgressInformationDto>(row.Values[column.Id]);
                 Assert.Equal(english, progress.Text.En);
                 Assert.Equal(dutch, progress.Text.Nl);
-                Assert.Equal(StatusColor.Red, progress.Color);
+                Assert.Equal(StatusColor.None, progress.Color);
                 Assert.Equal("RejectSubject", progress.Event);
                 Assert.Same(progress, row.StoppedProgress);
             },
@@ -312,7 +312,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var progress = Assert.IsType<ProgressInformationDto>(stopped.Values[progressColumn.Id]);
         Assert.Equal("Stopped", progress.Text.En);
         Assert.Equal("Gestopt", progress.Text.Nl);
-        Assert.Equal(StatusColor.Red, progress.Color);
+        Assert.Equal(StatusColor.None, progress.Color);
         Assert.Null(progress.Event);
 
         _workflowInstanceRepoMock.Verify(repository => repository.GetAllByType("Project",

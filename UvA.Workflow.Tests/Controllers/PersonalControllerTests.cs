@@ -177,7 +177,7 @@ public partial class PersonalControllerTests : ControllerTestsBase
         Assert.Equal(currentStep, stopped.CurrentStep);
         Assert.Equal("Stopped (27/07)", stopped.Progress.Text.En);
         Assert.Equal("Gestopt (27/07)", stopped.Progress.Text.Nl);
-        Assert.Equal(StatusColor.Red, stopped.Progress.Color);
+        Assert.Equal(StatusColor.None, stopped.Progress.Color);
 
         project.Events["Continue"] = new InstanceEvent { Id = "Continue", Date = stoppedAt.AddDays(2) };
 
@@ -236,7 +236,7 @@ public partial class PersonalControllerTests : ControllerTestsBase
             Assert.True(stopped.WorkflowStopped);
             Assert.Equal(english, stopped.Progress.Text.En);
             Assert.Equal(dutch, stopped.Progress.Text.Nl);
-            Assert.Equal(StatusColor.Red, stopped.Progress.Color);
+            Assert.Equal(StatusColor.None, stopped.Progress.Color);
             Assert.Equal(eventId, stopped.Progress.Event);
         }
     }

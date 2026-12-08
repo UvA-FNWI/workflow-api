@@ -93,7 +93,7 @@
             "array",
             "null"
           ],
-          "description": "Text styles for stopped rows. Omit to use the column default or use an empty list to clear it.",
+          "description": "Optional text styles for stopped rows. In progress columns, they also apply to paused rows.",
           "items": {
             "$ref": "#/definitions/ScreenCellStyle"
           }
@@ -410,7 +410,8 @@
       "type": "string",
       "enum": [
         "Red",
-        "Green"
+        "Green",
+        "None"
       ]
     }
   }

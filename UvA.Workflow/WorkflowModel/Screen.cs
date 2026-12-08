@@ -177,7 +177,7 @@ public class Column : Field
     public bool Link { get; set; }
 
     /// <summary>
-    /// Optional text styles to apply to stopped rows.
+    /// Optional text styles for stopped rows. In progress columns, they also apply to paused rows.
     /// </summary>
     public ScreenCellStyle[]? WhenStopped { get; set; }
 
