@@ -88,16 +88,6 @@
           "type": "boolean",
           "description": "If true, this column becomes a link to the instance"
         },
-        "whenStopped": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "description": "Optional text styles for stopped rows. In progress columns, they also apply to paused rows.",
-          "items": {
-            "$ref": "#/definitions/ScreenCellStyle"
-          }
-        },
         "property": {
           "type": [
             "null",
@@ -179,7 +169,8 @@
       "enum": [
         "Normal",
         "CurrentStep",
-        "RelatedUsers"
+        "RelatedUsers",
+        "Identifier"
       ]
     },
     "FilterType": {
@@ -201,14 +192,6 @@
       "enum": [
         "Ascending",
         "Descending"
-      ]
-    },
-    "ScreenCellStyle": {
-      "type": "string",
-      "enum": [
-        "StrikeThrough",
-        "Bold",
-        "Muted"
       ]
     },
     "BilingualString": {

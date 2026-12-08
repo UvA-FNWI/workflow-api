@@ -43,8 +43,7 @@ public record ScreenColumnDto(
     SortDirection? DefaultSort,
     bool Link,
     ColumnType ColumnType,
-    DataType DataType,
-    ScreenCellStyle[]? WhenStopped = null)
+    DataType DataType)
 {
     public static ScreenColumnDto Create(Column column, int id)
     {
@@ -58,8 +57,7 @@ public record ScreenColumnDto(
             column.DefaultSort,
             column.Link,
             column.Type,
-            dataType,
-            column.WhenStopped);
+            dataType);
     }
 
     private static DataType GetDataType(Column column)

@@ -134,14 +134,8 @@ public enum ColumnType
 {
     Normal,
     CurrentStep,
-    RelatedUsers
-}
-
-public enum ScreenCellStyle
-{
-    StrikeThrough,
-    Bold,
-    Muted
+    RelatedUsers,
+    Identifier
 }
 
 public class Column : Field
@@ -175,11 +169,6 @@ public class Column : Field
     /// If true, this column becomes a link to the instance 
     /// </summary>
     public bool Link { get; set; }
-
-    /// <summary>
-    /// Optional text styles for stopped rows. In progress columns, they also apply to paused rows.
-    /// </summary>
-    public ScreenCellStyle[]? WhenStopped { get; set; }
 
     public Column Clone()
     {

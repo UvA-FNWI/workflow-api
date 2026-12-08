@@ -148,7 +148,7 @@ public class ScreensControllerTests : ControllerTestsBase
         definition.Screens.Add(new Screen
         {
             Name = "Titles",
-            Columns = [new Column { Property = "Title", WhenStopped = [ScreenCellStyle.StrikeThrough] }]
+            Columns = [new Column { Property = "Title", Type = ColumnType.Identifier }]
         });
         definition.StopWhen = new Condition
         {
@@ -174,8 +174,7 @@ public class ScreensControllerTests : ControllerTestsBase
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var column = Assert.Single(response.Columns);
         Assert.Equal("Title", column.Property);
-        Assert.NotNull(column.WhenStopped);
-        Assert.Equal(ScreenCellStyle.StrikeThrough, Assert.Single(column.WhenStopped));
+        Assert.Equal(ColumnType.Identifier, column.ColumnType);
         Assert.Collection(response.Rows,
             row => AssertStoppedProgress(row, "Pause", "Paused in Software Engineering"),
             row => AssertStoppedProgress(row, "Cancel", "Stopped in Software Engineering"),
