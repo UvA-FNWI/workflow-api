@@ -2,7 +2,7 @@ using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.Users.DataNose;
 
-public static class ServiceRegistations
+public static class ServiceRegistrations
 {
     public static IServiceCollection AddWorkflowDataNoseUsers(this IServiceCollection services,
         IConfiguration? configuration)
