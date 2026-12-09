@@ -132,68 +132,81 @@ public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGloba
 
     public string[] GetActiveSteps(WorkflowInstance instance, ObjectContext? context = null)
     {
-        var (step, resolvedContext) = ResolveCurrentStep(instance, context);
-        context = resolvedContext;
-        context ??= CreateContext(instance);
-        var walk = WorkflowDefinitions[instance.WorkflowDefinition].WalkSteps.ToList();
-        var alongside = walk
-            .Where(s => IsAvailableAlongside(s, walk, context))
-            .SelectMany(s => OpenDescendantNames(s, context).Append(s.Name));
+        var (current, alongside, resolvedContext) = ResolveProgression(instance, context);
+        var activeNames = alongside.SelectMany(step => OpenDescendantNames(step, resolvedContext).Append(step.Name));
+        if (current != null)
+            activeNames = OpenDescendantNames(current, resolvedContext).Append(current.Name)
+                .Append(current.ParentStep?.Name).Concat(activeNames).OfType<string>().Distinct();
 
-        if (step == null)
-            return alongside.ToArray();
-
-        return OpenDescendantNames(step, context)
-            .Append(step.Name)
-            .Append(step.ParentStep?.Name)
-            .Concat(alongside)
-            .Where(s => s != null)
-            .Distinct()
-            .ToArray()!;
+        return activeNames.ToArray();
     }
 
-    /// <summary>
-    /// Refreshes reference-backed step rules from a supplied context; otherwise uses CurrentStep when it resolves.
-    /// </summary>
     public Step? GetCurrentStep(WorkflowInstance instance, ObjectContext? context = null)
-        => ResolveCurrentStep(instance, context).Step;
-
-    private (Step? Step, ObjectContext? Context) ResolveCurrentStep(WorkflowInstance instance,
-        ObjectContext? context = null)
-    {
-        var workflowDefinition = WorkflowDefinitions[instance.WorkflowDefinition];
-        var refreshStep = context != null && workflowDefinition.GetSourceLookups(workflowDefinition.AllSteps
-                .SelectMany(step => (step.Condition?.Properties ?? []).Concat(step.Ends?.Properties ?? [])))
-            .OfType<PropertyLookup>()
-            .Any(lookup => lookup.Parts.Length > 1 &&
-                           workflowDefinition.Properties.GetOrDefault(lookup.Parts[0]) is ReferencePropertyDefinition);
-        if (!workflowDefinition.HasImportedSteps && !refreshStep && !string.IsNullOrEmpty(instance.CurrentStep) &&
-            workflowDefinition.AllSteps.GetOrDefault(instance.CurrentStep) is { } currentStep)
-            return (currentStep, context);
-
-        context ??= CreateContext(instance);
-        return (FindOpenStep(instance, context), context);
-    }
+        => ResolveProgression(instance, context).Current;
 
     public Step? FindOpenStep(WorkflowInstance instance, ObjectContext? context = null)
-    {
-        var workflowDefinition = WorkflowDefinitions[instance.WorkflowDefinition];
-        context ??= CreateContext(instance);
-        var walk = workflowDefinition.WalkSteps.ToList();
-        var unfinishedAlongside = walk
-            .Where(step => step.IsAlongside && step.IsVisible(context) && !step.HasEnded(context))
-            .ToList();
+        => ResolveProgression(instance, context, useSavedStep: false).Current;
 
-        foreach (var step in walk)
+    private (Step? Current, List<Step> Alongside, ObjectContext Context) ResolveProgression(
+        WorkflowInstance instance, ObjectContext? context, bool useSavedStep = true)
+    {
+        var definition = WorkflowDefinitions[instance.WorkflowDefinition];
+        var savedStep = useSavedStep ? GetSavedStep(definition, instance.CurrentStep, context) : null;
+        context ??= CreateContext(instance);
+
+        var unfinishedAlongside = new List<Step>();
+        Step? firstOpenNormal = null;
+        Step? blockedAlongsideTarget = null;
+        foreach (var step in definition.WalkSteps)
         {
-            if (step.IsAlongside || !step.IsVisible(context) || step.HasEnded(context))
+            if (!step.IsAlongside)
+            {
+                if (firstOpenNormal == null && step.IsVisible(context) && !step.HasEnded(context))
+                    firstOpenNormal = step;
+                continue;
+            }
+
+            if (!step.IsVisible(context))
                 continue;
 
-            var blocker = unfinishedAlongside.FirstOrDefault(a => a.Before == step.Name);
-            return blocker ?? step;
+            // An unfinished prerequisite holds its alongside target and every step after it.
+            if (unfinishedAlongside.Exists(prerequisite => prerequisite.Before == step.Name))
+            {
+                blockedAlongsideTarget = step;
+                break;
+            }
+
+            if (!step.HasEnded(context))
+                unfinishedAlongside.Add(step);
         }
 
-        return unfinishedAlongside.FirstOrDefault(step => step.BlocksWorkflow);
+        var activeAlongside =
+            unfinishedAlongside.FindAll(step => PrecedingWorkIsComplete(step, definition.Steps, context));
+        if (blockedAlongsideTarget == null && savedStep != null &&
+            (!savedStep.IsAlongside || activeAlongside.Contains(savedStep)))
+            return (savedStep, activeAlongside, context);
+
+        var nextName = firstOpenNormal?.Name ?? blockedAlongsideTarget?.Name;
+        var prerequisiteStep = nextName == null ? null : activeAlongside.Find(step => step.Before == nextName);
+        var current = prerequisiteStep ?? firstOpenNormal ?? activeAlongside.Find(step => step.BlocksWorkflow);
+        return (current, activeAlongside, context);
+    }
+
+    private static Step? GetSavedStep(WorkflowDefinition definition, string? name, ObjectContext? context)
+    {
+        if (definition.HasImportedSteps || string.IsNullOrEmpty(name))
+            return null;
+
+        var savedStep = definition.AllSteps.GetOrDefault(name);
+        if (savedStep == null || context == null)
+            return savedStep;
+
+        var rules = definition.AllSteps.SelectMany(step =>
+            (step.Condition?.Properties ?? []).Concat(step.Ends?.Properties ?? []));
+        var dependsOnReference = definition.GetSourceLookups(rules).OfType<PropertyLookup>()
+            .Any(lookup => lookup.Parts.Length > 1 &&
+                           definition.Properties.GetOrDefault(lookup.Parts[0]) is ReferencePropertyDefinition);
+        return dependsOnReference ? null : savedStep;
     }
 
     public DateTime? GetCompletionDate(WorkflowInstance instance, ObjectContext context)
@@ -213,19 +226,16 @@ public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGloba
             .Take(step.HierarchyMode == StepHierarchyMode.Sequential ? 1 : int.MaxValue)
             .SelectMany(s => OpenDescendantNames(s, context).Prepend(s.Name));
 
-    private static bool IsAvailableAlongside(Step step, List<Step> walk, ObjectContext context)
+    private static bool PrecedingWorkIsComplete(Step step, IReadOnlyList<Step> topLevelSteps, ObjectContext context)
     {
-        if (!step.IsAlongside || !step.IsVisible(context) || step.HasEnded(context))
-            return false;
+        var parent = step.ParentStep;
+        var siblings = parent?.Children ?? topLevelSteps;
+        var precedingSibling = siblings.TakeWhile(sibling => sibling != step).Reverse()
+            .FirstOrDefault(sibling => !sibling.IsAlongside && sibling.IsVisible(context));
+        if (precedingSibling != null)
+            return precedingSibling.HasEnded(context);
 
-        for (var i = walk.IndexOf(step) - 1; i >= 0; i--)
-        {
-            if (walk[i].IsAlongside || !walk[i].Condition.IsMet(context))
-                continue;
-            return walk[i].HasEnded(context);
-        }
-
-        return true;
+        return parent == null || PrecedingWorkIsComplete(parent, topLevelSteps, context);
     }
 }
 
