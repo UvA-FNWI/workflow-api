@@ -835,6 +835,7 @@ public partial class ModelParser
                                               $"Invalid data type {workflow.Type} for property {workflow.Name}");
 
         PreProcess(propertyDefinition.Condition);
+        PreProcess(propertyDefinition.Validation);
         PreProcess(propertyDefinition.OnSave);
 
         if (propertyDefinition.LinkedTo != null &&
