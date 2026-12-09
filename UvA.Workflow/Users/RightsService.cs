@@ -317,6 +317,30 @@ public class RightsService(
     public Task<Domain_Action[]> GetAllowedActions(WorkflowInstance instance, params RoleAction[] actions)
         => GetAllowedActions(instance, RightsEvaluationMode.RequestContext, actions);
 
+    public async Task<(Form Form, BilingualString? Label)[]> GetPreviewableForms(
+        WorkflowInstance instance, CancellationToken ct = default)
+    {
+        var definition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        if (!definition.GlobalActions.Any(action => action.Type == RoleAction.Preview))
+            return [];
+        var context = await ContextLoader.CreateContext(modelService, workflowInstanceRepository, instance,
+            definition.PermissionAndStepLookups, ct);
+        var actions = await GetAllowedActions(instance, context, RightsEvaluationMode.RequestContext,
+            RoleAction.Preview);
+        var forms = new List<(Form Form, BilingualString? Label)>();
+        foreach (var form in definition.Forms)
+        {
+            var labels = actions.Where(action => action.MatchesForm(form.Name))
+                .Select(action => action.Label)
+                .DistinctBy(label => (label?.En, label?.Nl))
+                .Take(2).ToArray();
+            if (labels.Length > 0)
+                forms.Add((form, labels.Length == 1 ? labels[0] : null));
+        }
+
+        return forms.ToArray();
+    }
+
     public async Task<Domain_Action[]> GetAllowedHistoricalActions(
         WorkflowInstance currentInstance, WorkflowInstance snapshot, params RoleAction[] actions)
     {
@@ -419,13 +443,29 @@ public class RightsService(
         return allowedActions.Any(f => form == null || f.MatchesForm(form));
     }
 
-    public async Task<bool> Can(RoleAction action)
+    public async Task<bool> Can(RoleAction action, CancellationToken ct = default)
     {
+        if (action is RoleAction.AccessGlobalAdminTools or RoleAction.ImpersonateUsers)
+            return await RealUserHasBaselineGlobalAction(action, ct);
+
         var globalUserRoles = (await GetGlobalUserRoles())
-            .Select(gur => modelService.Roles.GetValueOrDefault(gur))
-            .ToArray();
-        return globalUserRoles.Any(r => r != null && r.Actions.Any(a => a.Type == action));
+            .Select(role => modelService.Roles.GetValueOrDefault(role)).OfType<Role>();
+        return GetRoleActionTypes(globalUserRoles).Contains(action);
     }
+
+    private async Task<bool> RealUserHasBaselineGlobalAction(RoleAction action, CancellationToken ct)
+    {
+        var realUser = await userService.GetRealUser(ct);
+        if (realUser == null)
+            return false;
+
+        var assignedRoles = (await userService.GetRoles(realUser, ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var baselineRoles = modelService.BaselineGlobalRoles.Where(role => assignedRoles.Contains(role.Name));
+        return GetRoleActionTypes(baselineRoles).Contains(action);
+    }
+
+    private static IEnumerable<RoleAction> GetRoleActionTypes(IEnumerable<Role> roles) =>
+        roles.SelectMany(role => role.Actions).Select(action => action.Type);
 
     public Task EnsureAuthorizedForAction(WorkflowInstance instance, RoleAction action, string? form = null)
         => EnsureAuthorizedForAction(instance, [action], RightsEvaluationMode.RequestContext, form);
