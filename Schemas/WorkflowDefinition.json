@@ -374,7 +374,8 @@
       "enum": [
         "Primary",
         "Secondary",
-        "Destructive"
+        "Destructive",
+        "SecondaryDestructive"
       ]
     },
     "RoleAction": {
