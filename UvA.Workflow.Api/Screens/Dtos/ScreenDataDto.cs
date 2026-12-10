@@ -32,6 +32,7 @@ public record ScreenDataDto(
 public record ScreenGroupDto(
     string Name,
     BilingualString Title,
+    ScreenColumnDto[] Columns,
     ScreenRowDto[] Rows);
 
 public record ScreenColumnDto(

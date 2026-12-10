@@ -15,8 +15,8 @@ public class ScreenDataService(
 
     /// <summary>
     /// Gets screen data for the given screen. When the screen defines a grouping configuration,
-    /// the rows are partitioned into groups by condition or current workflow step (and the flat row list
-    /// is left empty); otherwise a flat row list is returned.
+    /// each group has its own columns and rows, and the top-level columns and rows are empty.
+    /// Otherwise, columns and rows are returned at the top level.
     /// </summary>
     public async Task<ScreenDataDto> GetScreenData(string screenName, string workflowDefinition, CancellationToken ct)
     {
@@ -41,7 +41,7 @@ public class ScreenDataService(
         if (screen.Grouping != null)
         {
             var groups = BuildGroups(definition, contexts, screen, columns, viewableSources);
-            return ScreenDataDto.Create(screen, definition, columns, [], canBulkEdit, groups, canCreateInstance);
+            return ScreenDataDto.Create(screen, definition, [], [], canBulkEdit, groups, canCreateInstance);
         }
 
         var rows = ProcessRows(definition, contexts, screen, columns, viewableSources);
@@ -132,19 +132,17 @@ public class ScreenDataService(
                 : null;
             var processedValues = new Dictionary<int, object?>();
 
-            // Process each column and use its ID as the key
-            for (int i = 0; i < screen.Columns.Length; i++)
+            foreach (var columnDto in columns)
             {
-                var column = screen.Columns[i];
-                var columnId = columns[i].Id;
-                object? value = columns[i].ColumnType switch
+                var column = screen.Columns[columnDto.Id];
+                object? value = column.Type switch
                 {
                     ColumnType.CurrentStep => stoppedProgress ?? StepProgressResolver.ResolveProgress(rowDefinition,
                         context.CurrentStep, context, viewableSources: viewableSources),
                     ColumnType.RelatedUsers => GetRelatedUsersScreen(definition, context),
                     _ => column.GetValue(context)
                 };
-                processedValues[columnId] = value;
+                processedValues[columnDto.Id] = value;
             }
 
             rows.Add(new ScreenRowDto(id, processedValues, stoppedProgress));
@@ -314,14 +312,19 @@ public class ScreenDataService(
             list.Add(context);
         }
 
-        // Build the result with group metadata (always include all configured groups)
         return groups
             .Where(group => group.Enabled != false)
-            .Select(g => new ScreenGroupDto(
-                g.Name,
-                g.Title,
-                ProcessRows(definition, groupedContexts.TryGetValue(g.Name, out var ctx) ? ctx : [], screen, columns,
-                    viewableSources)))
+            .Select(group =>
+            {
+                var groupColumns = columns.Where(column =>
+                {
+                    var columnGroups = screen.Columns[column.Id].Groups;
+                    return columnGroups is not { Length: > 0 } || columnGroups.Contains(group.Name);
+                }).ToArray();
+                var rows = ProcessRows(definition, groupedContexts.GetValueOrDefault(group.Name) ?? [], screen,
+                    groupColumns, viewableSources);
+                return new ScreenGroupDto(group.Name, group.Title, groupColumns, rows);
+            })
             .ToArray();
     }
 
