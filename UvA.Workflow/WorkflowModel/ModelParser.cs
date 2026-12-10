@@ -49,11 +49,11 @@ public partial class ModelParser
     private List<EmailTemplate> EmailTemplates { get; }
     private List<EmailContentBlock> NamedEmailBlocks { get; }
 
-    public ModelParser(IContentProvider contentProvider)
+    public ModelParser(IContentProvider contentProvider, IEnumerable<UserSourceType>? userSourceTypes = null)
     {
         _contentProvider = contentProvider;
         var folders = GetWorkflowDefinitionFolders().ToArray();
-        _deserializer = CreateDeserializer(folders);
+        _deserializer = CreateDeserializer(folders, userSourceTypes ?? []);
         GlobalRoles = Read<Role>();
         Services = Read<Service>();
         ValidateServices(Services);

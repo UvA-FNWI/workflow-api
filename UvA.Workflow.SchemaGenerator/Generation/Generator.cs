@@ -14,6 +14,8 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
     private readonly NullabilityInfoContext _nullabilityInfoContext = new();
     private Type _rootType = null!;
 
+    public IEnumerable<UserSourceType> UserSourceTypes { get; init; } = [];
+
     public JsonSchema Generate(Type type)
     {
         _schemas.Clear();
@@ -48,7 +50,7 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
         {
             schema = new JsonSchema { Type = JsonObjectType.Object };
             _schemas.Add(type, schema);
-            foreach (var (name, serviceType) in ServiceUserSource.KnownServices)
+            foreach (var (name, serviceType) in UserSourceTypes)
             {
                 var source = Get(serviceType);
                 source.Properties["type"].Enumeration.Add(ServiceUserSource.TypeName);
@@ -90,7 +92,8 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
             {
                 Type = JsonObjectType.Object,
                 AllowAdditionalProperties = false,
-                Description = documentationReader.GetSummary(type),
+                Description = documentationReader.GetSummary(type) ??
+                              type.GetCustomAttribute<DescriptionAttribute>()?.Description,
                 Title = type.Name
             };
             _schemas.Add(type, schema);
@@ -260,7 +263,8 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
             }
         };
 
-        basicProp.Description = documentationReader.GetSummary(property);
+        basicProp.Description = documentationReader.GetSummary(property) ??
+                                property.GetCustomAttribute<DescriptionAttribute>()?.Description;
         basicProp.Default = property.GetCustomAttribute<DefaultValueAttribute>()?.Value;
 
         if (!isNullable || basicProp.OneOf.Any())
