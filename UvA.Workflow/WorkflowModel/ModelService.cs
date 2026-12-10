@@ -2,11 +2,18 @@ using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.WorkflowModel;
 
-public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGlobalRoles = null)
+public class ModelService(Func<ModelParser> resolveParser, IReadOnlyList<Role>? baselineGlobalRoles = null)
 {
-    public Dictionary<string, WorkflowDefinition> WorkflowDefinitions => parser.WorkflowDefinitions;
+    public ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGlobalRoles = null)
+        : this(() => parser, baselineGlobalRoles)
+    {
+    }
 
-    public Dictionary<string, Role> Roles => parser.GlobalRoles.ToDictionary(r => r.Name, r => r);
+    private ModelParser Parser => resolveParser();
+
+    public Dictionary<string, WorkflowDefinition> WorkflowDefinitions => Parser.WorkflowDefinitions;
+
+    public Dictionary<string, Role> Roles => Parser.GlobalRoles.ToDictionary(r => r.Name, r => r);
 
     /// <summary>
     /// Global roles from the active default configuration. Loading a preview with a role's actions
@@ -15,7 +22,7 @@ public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGloba
     /// </summary>
     public IReadOnlyList<Role> BaselineGlobalRoles { get; } = baselineGlobalRoles ?? [];
 
-    public List<Service> Services => parser.Services;
+    public List<Service> Services => Parser.Services;
 
     public Form GetForm(WorkflowInstance instance, string formName)
     {
