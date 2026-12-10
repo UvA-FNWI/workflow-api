@@ -32,7 +32,7 @@ public record Expression
         }
     }
 
-    public virtual object? Execute(ObjectContext context)
+    public virtual object? Execute(ObjectContext context, CultureInfo? culture = null)
     {
         return this switch
         {
@@ -41,24 +41,25 @@ public record Expression
             Double(var d) => d,
             Text(var s) => s,
             Identifier(var k) => context.Get(k),
-            Index(var exp, Int(var n)) => (exp.Execute(context) as IList)?[n],
+            Index(var exp, Int(var n)) => (exp.Execute(context, culture) as IList)?[n],
             Call(Identifier("select"), [var collection, var field]) =>
-                CallFunction(Functions["select"],
-                    context.ResolveReferenceItems(collection.Execute(context), collection.Properties),
-                    field.Execute(context)),
+                CallFunction(Functions["select"], culture,
+                    context.ResolveReferenceItems(collection.Execute(context, culture), collection.Properties),
+                    field.Execute(context, culture)),
             Call(Identifier exp, var args) when Functions.ContainsKey(exp.Text) =>
-                CallFunction(Functions[exp.Text], args.Select(a => a.Execute(context)).ToArray()),
+                CallFunction(Functions[exp.Text], culture,
+                    args.Select(argument => argument.Execute(context, culture)).ToArray()),
             Call(Identifier(var text), var args) => context.Get(new ComplexLookup(text, args)),
             Operator(var type, var left, var right) => type switch
             {
-                OperatorType.Equal => Equals(left.Execute(context), right.Execute(context)),
+                OperatorType.Equal => Equals(left.Execute(context, culture), right.Execute(context, culture)),
                 _ => throw new NotImplementedException()
             },
             _ => throw new NotImplementedException()
         };
     }
 
-    private static object? CallFunction(Function function, params object?[] args)
+    private static object? CallFunction(Function function, CultureInfo? culture, params object?[] args)
     {
         var types = function.GetType().GetGenericArguments();
         // TODO: this might need more structure, but just handling some basic cases for now
@@ -70,10 +71,10 @@ public record Expression
             if (target == typeof(string))
                 return arg?.ToString();
             if ((target == typeof(DateTime) || target == typeof(DateTime?)) && arg is string s)
-                return DateTime.TryParse(s, out var val) ? val : null;
+                return DateTime.TryParse(s, culture, DateTimeStyles.None, out var val) ? val : null;
             return arg;
         }).ToArray();
-        return function.Call(convertedArguments);
+        return function.Call(culture, convertedArguments);
     }
 
     private static readonly Dictionary<string, Function> Functions = new()
@@ -84,8 +85,8 @@ public record Expression
         ["addMinutes"] = new Function<DateTime?, int, DateTime?>((d, i) => d?.AddMinutes(i)),
         ["daysUntil"] = new Function<DateTime?, DateTime?, int?>((from, to) =>
             from == null || to == null ? null : (int)Math.Ceiling((to.Value.Date - from.Value.Date).TotalDays)),
-        ["formatDate"] = new Function<DateTime?, string, string?>((d, f)
-            => d?.ToString(f, CultureInfo.InvariantCulture)),
+        ["formatDate"] = new Function<DateTime?, string, string?>((culture, date, format) =>
+            date?.ToString(format, culture ?? CultureInfo.InvariantCulture)),
         ["dateLong"] = new Function<DateTime?, string?>(d => d?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)),
         ["dateShort"] = new Function<DateTime?, string?>(d => d?.ToString("dd/MM", CultureInfo.InvariantCulture)),
         ["latest"] = new Function<DateTime?, DateTime?, DateTime?>((a, b)
@@ -178,36 +179,48 @@ public record Expression
 
 abstract class Function
 {
-    public abstract object? Call(object?[] args);
+    public abstract object? Call(CultureInfo? culture, object?[] args);
 }
 
-class Function<T, TOut>(Func<T?, TOut> func) : Function
+class Function<T, TOut>(Func<CultureInfo?, T?, TOut> func) : Function
 {
-    public override object? Call(object?[] args)
+    public Function(Func<T?, TOut> func) : this((_, arg) => func(arg))
+    {
+    }
+
+    public override object? Call(CultureInfo? culture, object?[] args)
     {
         if (args.Length != 1)
             throw new Exception("Invalid number of arguments");
-        return func((T?)args[0]);
+        return func(culture, (T?)args[0]);
     }
 }
 
-class Function<T1, T2, TOut>(Func<T1?, T2?, TOut> func) : Function
+class Function<T1, T2, TOut>(Func<CultureInfo?, T1?, T2?, TOut> func) : Function
 {
-    public override object? Call(object?[] args)
+    public Function(Func<T1?, T2?, TOut> func) : this((_, first, second) => func(first, second))
+    {
+    }
+
+    public override object? Call(CultureInfo? culture, object?[] args)
     {
         if (args.Length != 2)
             throw new Exception("Invalid number of arguments");
-        return func((T1?)args[0], (T2?)args[1]);
+        return func(culture, (T1?)args[0], (T2?)args[1]);
     }
 }
 
-class Function<T1, T2, T3, TOut>(Func<T1?, T2?, T3?, TOut> func) : Function
+class Function<T1, T2, T3, TOut>(Func<CultureInfo?, T1?, T2?, T3?, TOut> func) : Function
 {
-    public override object? Call(object?[] args)
+    public Function(Func<T1?, T2?, T3?, TOut> func) : this((_, first, second, third) => func(first, second, third))
+    {
+    }
+
+    public override object? Call(CultureInfo? culture, object?[] args)
     {
         if (args.Length != 3)
             throw new Exception("Invalid number of arguments");
-        return func((T1?)args[0], (T2?)args[1], (T3?)args[2]);
+        return func(culture, (T1?)args[0], (T2?)args[1], (T3?)args[2]);
     }
 }
 
