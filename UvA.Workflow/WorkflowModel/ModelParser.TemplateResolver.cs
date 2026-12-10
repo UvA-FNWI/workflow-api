@@ -201,7 +201,18 @@ public partial class ModelParser
                     ? (BilingualString)text
                     : _deserializer.Deserialize<BilingualString>(new SerializerBuilder().Build().Serialize(value));
 
-        substituted = SubstituteTemplateValues(template.RootFile, template.Name, values);
+        var substitutions = new Dictionary<string, object>(values, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var parameter in template.Parameters.Where(p => p.Values != null && p.DataType == DataType.Choice))
+        {
+            if (!values.TryGetValue(parameter.Name, out var value))
+                continue;
+
+            var choice = parameter.Values!.Single(c => c.Name == (string)value);
+            substitutions[$"{parameter.Name}.text"] = choice.Text ?? (BilingualString)choice.Name;
+        }
+
+        substituted = SubstituteTemplateValues(template.RootFile, template.Name, substitutions);
         consumer.ResolvedTemplateValues = values;
 
         try
@@ -255,6 +266,19 @@ public partial class ModelParser
             else if (param.IsRequired)
                 throw new ArgumentException(
                     $"Missing required template parameter '{param.Name}' for '{consumer.Name}'");
+        }
+
+        foreach (var param in parameters.Where(p => p.Values != null && p.DataType == DataType.Choice))
+        {
+            if (param.IsArray)
+                throw new ArgumentException($"Choice arrays are not supported for template parameter '{param.Name}'.");
+
+            if (!resolvedValues.TryGetValue(param.Name, out var value))
+                continue;
+
+            if (value is not string choiceName || param.Values!.All(choice => choice.Name != choiceName))
+                throw new ArgumentException(
+                    $"Invalid choice '{value}' for template parameter '{param.Name}' for '{consumer.Name}'.");
         }
 
         var unknownValues = providedValues.Keys.Except(resolvedValues.Keys, StringComparer.OrdinalIgnoreCase).ToList();
