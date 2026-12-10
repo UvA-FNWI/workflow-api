@@ -38,6 +38,10 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         }).ToArray(),
         Steps = instance.Steps.Select(Apply).ToArray(),
         InfoCards = instance.InfoCards.Select(Apply).ToArray(),
+        PreviewableForms = instance.PreviewableForms.Select(form => form with
+        {
+            Title = Resolve(form.Title), Label = Resolve(form.Label)
+        }).ToArray(),
         StopMessage = Resolve(instance.StopMessage)
     };
 
@@ -68,6 +72,14 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         Confirmation = form.Confirmation is { } confirmation
             ? confirmation with { Title = Resolve(confirmation.Title), Text = Resolve(confirmation.Text) }
             : null
+    };
+
+    public FormPreviewDto Apply(FormPreviewDto preview) => preview with
+    {
+        Form = Apply(preview.Form),
+        Answers = preview.Answers.Select(Apply).ToArray(),
+        ReferenceChoices = preview.ReferenceChoices.ToDictionary(entry => entry.Key,
+            entry => entry.Value.Select(Apply).ToArray())
     };
 
     public AnswerDto Apply(AnswerDto answer) => answer with { ValidationError = Resolve(answer.ValidationError) };
