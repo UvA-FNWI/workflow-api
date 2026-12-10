@@ -68,9 +68,10 @@ public class AssessmentDtoFactory(
         var contextList = contexts.ToList();
         var parts = new List<AssessmentPartDto>();
         var context = resolvedContext ?? modelService.CreateContext(instance);
+        var workflowDefinition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
 
         var result = assessmentService.GetAssessmentResult(
-            modelService.WorkflowDefinitions[instance.WorkflowDefinition],
+            workflowDefinition,
             context,
             assessmentConfig,
             contextList.Where(c => c.Instance.Id == instance.Id).Select(c => c.Form.Name).ToList(),
@@ -81,6 +82,7 @@ public class AssessmentDtoFactory(
             var partConfig = part.PartConfig;
             var owner = part.Owner?.Instance ?? instance;
             var definition = modelService.WorkflowDefinitions[owner.WorkflowDefinition];
+            var localization = new WorkflowLocalization(definition);
             var resultForms = part.AllResults.Select(source => source.Form).OfType<Form>().Distinct().ToArray();
             var sourceProperties = resultForms.SelectMany(form => form.ActualForm.PropertyDefinitions)
                 .Select(question => question.Results?.Source).OfType<string>().ToHashSet();
@@ -100,9 +102,8 @@ public class AssessmentDtoFactory(
                     decimal sourcePercentage = totalSourceWeight > 0 && sourceConfig != null
                         ? sourceConfig.Weight / totalSourceWeight * 100
                         : 0;
-                    return MapToSourceResultDto(owner, sourceResult, pageName, allowedActions, formContexts,
-                        sourcePercentage,
-                        sourceConfig?.Title);
+                    return MapToSourceResultDto(owner, localization, sourceResult, pageName, allowedActions,
+                        formContexts, sourcePercentage, sourceConfig?.Title);
                 })
                 .ToArray();
 
@@ -135,15 +136,16 @@ public class AssessmentDtoFactory(
 
             parts.Add(new AssessmentPartDto(
                 partConfig.Name,
-                partConfig.Title ?? partConfig.Name, // BilingualString: use configured title or fall back to name
+                localization.Resolve(partConfig.Title ?? partConfig.Name),
                 sourceResultDtos,
                 part.SourceResults.Count > 0
-                    ? MapToSourceResultDto(owner, part.Combined, null, allowedActions, formContexts,
+                    ? MapToSourceResultDto(owner, localization, part.Combined, null, allowedActions, formContexts,
                         sourceForms: part.SourceResults.Select(s => s.Form))
                     : null,
                 RoundToTwo(part.PartPercentage),
-                partConfig.Warnings.Select(w => ToDto(w, sourceResultDtos)).OfType<AssessmentWarningDto>().ToArray(),
-                formDto
+                partConfig.Warnings.Select(w => ToDto(w, sourceResultDtos, localization)).OfType<AssessmentWarningDto>()
+                    .ToArray(),
+                formDto == null ? null : localization.Apply(formDto)
             ));
         }
 
@@ -164,10 +166,11 @@ public class AssessmentDtoFactory(
 
         return new AssessmentDto(instance.Id, parts.ToArray(), new FinalGrade(result.FinalGradeUnrounded,
             finalGradeLabel == null ? result.FinalGradeRounded : null,
-            finalGradeLabel));
+            new WorkflowLocalization(workflowDefinition).Resolve(finalGradeLabel)));
     }
 
-    private static AssessmentWarningDto? ToDto(AssessmentWarning warning, SourceResultDto[] results)
+    private static AssessmentWarningDto? ToDto(AssessmentWarning warning, SourceResultDto[] results,
+        WorkflowLocalization localization)
     {
         var show = warning.MaximumDiscrepancy > 0 && results.Any(s1 => s1.WeightedAverage != null
                                                                        && results.Any(s2 =>
@@ -178,7 +181,7 @@ public class AssessmentDtoFactory(
         show = show || (warning.InflectionPoint != 0
                         && results.Any(s1 => s1.WeightedAverage < warning.InflectionPoint)
                         && results.Any(s1 => s1.WeightedAverage > warning.InflectionPoint));
-        return show ? new AssessmentWarningDto(warning.Label) : null;
+        return show ? new AssessmentWarningDto(localization.Resolve(warning.Label)) : null;
     }
 
     public async Task<SourceResultDto> CreateSourceResults(SubmissionContext context,
@@ -189,12 +192,15 @@ public class AssessmentDtoFactory(
         var sourceResult = AssessmentHelpers.CalculateSourceResult(context.Form,
             objectContext,
             pageName);
-        return MapToSourceResultDto(context.Instance, sourceResult, pageName, allowedActions,
+        var definition = modelService.WorkflowDefinitions[context.Instance.WorkflowDefinition];
+        var localization = new WorkflowLocalization(definition);
+        return MapToSourceResultDto(context.Instance, localization, sourceResult, pageName, allowedActions,
             new Dictionary<Form, ObjectContext> { [context.Form] = objectContext });
     }
 
     private SourceResultDto MapToSourceResultDto(
         WorkflowInstance instance,
+        WorkflowLocalization localization,
         SourceResult sourceResult,
         string? pageName,
         IEnumerable<DomainAction> allowedActions,
@@ -298,13 +304,16 @@ public class AssessmentDtoFactory(
             })
             .ToArray();
 
+        var title = sourceResult.IsCombined
+            ? new BilingualString("Average", "Gemiddelde")
+            : titleOverride ?? form.DisplayName;
         return new(
             sourceResult.IsCombined ? "Combined" : form.Name,
-            sourceResult.IsCombined ? new("Average", "Gemiddelde") : (titleOverride ?? form.DisplayName),
+            localization.Resolve(title),
             roundedPageResults,
             answers.Select(answer =>
             {
-                var dto = _answerDtoFactory.Create(answer);
+                var dto = localization.Apply(_answerDtoFactory.Create(answer));
                 if (sourceResult.IsCombined || !answer.IsVisible)
                     return dto;
 

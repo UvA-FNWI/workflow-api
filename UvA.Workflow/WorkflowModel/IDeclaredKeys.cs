@@ -4,7 +4,7 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace UvA.Workflow.WorkflowModel;
 
-/// <summary>Top-level keys present in the source YAML.</summary>
+/// <summary>Keys supplied in this object's source YAML mapping.</summary>
 public interface IDeclaredKeys
 {
     [YamlIgnore] HashSet<string> DeclaredKeys { get; set; }

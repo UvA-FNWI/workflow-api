@@ -3,7 +3,6 @@ using Serilog;
 using UvA.Workflow.Migrations;
 using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Core;
-using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization.NamingConventions;
 using Path = System.IO.Path;
 
@@ -70,6 +69,7 @@ public partial class ModelParser
                 var definition = Parse<WorkflowDefinition>(Path.Combine(folder, "Entity.yaml"));
                 if (definition == null)
                     throw new Exception($"No valid Entity.yaml in folder {folder}");
+                ValidateLanguages(definition);
                 definition.SourceFolder = folder;
                 return definition;
             })
@@ -958,6 +958,16 @@ public partial class ModelParser
         }
     }
 
+    private static void ValidateLanguages(WorkflowDefinition definition)
+    {
+        if (definition.Declared(d => d.Languages) &&
+            (definition.Languages is not { Length: > 0 } languages ||
+             languages.Any(language => !WorkflowDefinition.SupportedLanguages.Contains(language)) ||
+             languages.Distinct().Count() != languages.Length))
+            throw new ArgumentException(
+                $"Workflow '{definition.Name}' has invalid languages in Entity.yaml. Use [en], [nl], or both without duplicates.");
+    }
+
     private T Parse<T>(string file)
     {
         var content = _contentProvider.GetFile(file);
@@ -965,10 +975,6 @@ public partial class ModelParser
         {
             Log.Debug("Parsing {File} for {Type}", file, typeof(T).Name);
             var obj = _deserializer.Deserialize<T>(content);
-            if (obj is IDeclaredKeys tracked)
-                tracked.DeclaredKeys = ReadMappingKeys(content);
-            if (obj is Screen { BulkEdit: not null } screen)
-                screen.BulkEdit.DeclaredKeys = ReadMappingKeys(content, "bulkEdit");
             if (obj is ITemplate template)
                 template.RootFile = content;
             return obj;
@@ -977,45 +983,6 @@ public partial class ModelParser
         {
             throw new Exception($"Failed to parse {file}:{ex.Start.Line}:{ex.Start.Column}. {ex.Message}");
         }
-    }
-
-    // Deserialization loses the distinction between omitted keys and explicit default values.
-    private static HashSet<string> ReadMappingKeys(string content, string? mappingName = null)
-    {
-        var parser = new Parser(new StringReader(content));
-        parser.Consume<StreamStart>();
-        if (!parser.TryConsume<DocumentStart>(out _) || !parser.TryConsume<MappingStart>(out _))
-            return [];
-
-        if (mappingName == null)
-            return ReadMappingKeys(parser);
-
-
-        while (parser.TryConsume<Scalar>(out var key))
-        {
-            if (key.Value == mappingName)
-            {
-                parser.Consume<MappingStart>();
-                return ReadMappingKeys(parser);
-            }
-
-            parser.SkipThisAndNestedEvents();
-        }
-
-        return [];
-    }
-
-    private static HashSet<string> ReadMappingKeys(IParser parser)
-    {
-        var keys = new HashSet<string>();
-
-        while (parser.TryConsume<Scalar>(out var key))
-        {
-            keys.Add(key.Value);
-            parser.SkipThisAndNestedEvents();
-        }
-
-        return keys;
     }
 
     private List<T> Read<T>(string? root = null, string? folder = null)

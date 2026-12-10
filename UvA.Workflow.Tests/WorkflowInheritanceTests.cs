@@ -27,6 +27,37 @@ public class WorkflowInheritanceTests
     }
 
     [Fact]
+    public void ModelParser_InheritsOnlyOmittedPropertyDisplayText()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Base/Entity.yaml"] = """
+                                   name: Base
+                                   properties:
+                                     - name: SharedValue
+                                       type: String
+                                       text: Parent text
+                                       shortText: Parent short text
+                                       description: Parent description
+                                   """,
+            ["Child/Entity.yaml"] = """
+                                    name: Child
+                                    inheritsFrom: Base
+                                    properties:
+                                      - name: SharedValue
+                                        type: String
+                                        shortText: Child short text
+                                        description: null
+                                    """
+        }));
+
+        var property = Assert.Single(parser.WorkflowDefinitions["Child"].Properties);
+        Assert.Equal("Parent text", property.Text?.En);
+        Assert.Equal("Child short text", property.ShortText?.En);
+        Assert.Null(property.Description);
+    }
+
+    [Fact]
     public void ModelParser_MergesOverriddenStepWithParentStep()
     {
         var parser = new ModelParser(new DictionaryProvider(new()
