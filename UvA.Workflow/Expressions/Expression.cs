@@ -135,6 +135,7 @@ public record Expression
         ["not"] = new Function<bool, bool>(a => !a),
         ["coalesce"] = new Function<object, object, object?>((value, fallback) =>
             DataExtensions.IsEffectivelyEmpty(value) ? fallback : value),
+        ["urlEncode"] = new Function<string, string>(value => Uri.EscapeDataString(value ?? "")),
     };
 
     /// <summary>

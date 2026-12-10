@@ -269,7 +269,8 @@
       "type": "string",
       "enum": [
         "Red",
-        "Green"
+        "Green",
+        "None"
       ]
     },
     "ProgressHeader": {
@@ -534,7 +535,8 @@
       "enum": [
         "Primary",
         "Secondary",
-        "Destructive"
+        "Destructive",
+        "SecondaryDestructive"
       ]
     },
     "RoleAction": {

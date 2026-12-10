@@ -177,7 +177,7 @@ public partial class PersonalControllerTests : ControllerTestsBase
         Assert.Equal(currentStep, stopped.CurrentStep);
         Assert.Equal("Stopped (27/07)", stopped.Progress.Text.En);
         Assert.Equal("Gestopt (27/07)", stopped.Progress.Text.Nl);
-        Assert.Equal(StatusColor.Red, stopped.Progress.Color);
+        Assert.Equal(StatusColor.None, stopped.Progress.Color);
 
         project.Events["Continue"] = new InstanceEvent { Id = "Continue", Date = stoppedAt.AddDays(2) };
 
@@ -225,18 +225,19 @@ public partial class PersonalControllerTests : ControllerTestsBase
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([project]);
 
-        await AssertStoppedProgress("Paused (27/07)", "Gepauzeerd (27/07)");
+        await AssertStoppedProgress("Pause", "Paused (27/07)", "Gepauzeerd (27/07)");
         project.Events["Cancel"] = new InstanceEvent { Id = "Cancel", Date = pausedAt.AddDays(-1) };
-        await AssertStoppedProgress("Cancelled (26/07)", "Geannuleerd (26/07)");
+        await AssertStoppedProgress("Cancel", "Cancelled (26/07)", "Geannuleerd (26/07)");
 
-        async Task AssertStoppedProgress(string english, string dutch)
+        async Task AssertStoppedProgress(string eventId, string english, string dutch)
         {
             var stopped = Assert.Single(
                 (await _personalInstanceService.GetInstances(UnitTestsHelpers.AdminUser, _ct)).Instances);
             Assert.True(stopped.WorkflowStopped);
             Assert.Equal(english, stopped.Progress.Text.En);
             Assert.Equal(dutch, stopped.Progress.Text.Nl);
-            Assert.Equal(StatusColor.Red, stopped.Progress.Color);
+            Assert.Equal(StatusColor.None, stopped.Progress.Color);
+            Assert.Equal(eventId, stopped.Progress.Event);
         }
     }
 

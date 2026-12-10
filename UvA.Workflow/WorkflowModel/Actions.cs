@@ -15,7 +15,8 @@ public enum ActionIntent
 {
     Primary,
     Secondary,
-    Destructive
+    Destructive,
+    SecondaryDestructive
 }
 
 public record WorkflowAction(
