@@ -527,6 +527,22 @@ public class ExpressionTests
         Assert.Equal(DateTime.Now.AddMonths(5).AddDays(3).Date, date.Date);
     }
 
+    [Theory]
+    [InlineData("300", 300)]
+    [InlineData("90", 90)]
+    public void TestDate_MinutesAfter(string minutesExpression, int minutes)
+    {
+        var now = new DateTime(2026, 3, 16, 12, 34, 56);
+        var exp = ExpressionParser.Parse($"addMinutes(=2026-03-16T12:34:56, {minutesExpression})");
+        var context = new ObjectContext(new Dictionary<Lookup, object?>(), evaluatedAt: now);
+
+        var res = exp.Execute(context);
+
+        Assert.IsType<DateTime>(res);
+        var date = (DateTime)res;
+        Assert.Equal(now.AddMinutes(minutes), date);
+    }
+
     [Fact]
     public void TestDate_FormatIsoRoundTrip()
     {

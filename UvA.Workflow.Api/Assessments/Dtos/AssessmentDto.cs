@@ -105,9 +105,33 @@ public class AssessmentDtoFactory(
                         sourceConfig?.Title);
                 })
                 .ToArray();
-            var displayForm = visibleSources.Length == 1
-                ? visibleSources[0].Form
-                : part.SourceResults.FirstOrDefault()?.Form;
+
+            var formSources = visibleSources.Length == 1
+                ? visibleSources
+                : part.SourceResults.ToArray();
+
+            var sourceForms = formSources
+                .Select(source => FormDto.Create(
+                    source.Form, formContexts[source.Form], owner.Id, allowedActions))
+                .ToArray();
+
+            var formDto = sourceForms.Length > 0
+                ? sourceForms[0] with
+                {
+                    Pages = sourceForms.SelectMany(form => form.Pages)
+                        .GroupBy(page => page.Name)
+                        .Select(pages =>
+                        {
+                            var page = pages.FirstOrDefault(p => p.IsActive)
+                                       ?? pages.First();
+                            return page with
+                            {
+                                IsInCurrentForm = pages.Any(p => p.IsInCurrentForm)
+                            };
+                        })
+                        .ToArray()
+                }
+                : null;
 
             parts.Add(new AssessmentPartDto(
                 partConfig.Name,
@@ -119,9 +143,7 @@ public class AssessmentDtoFactory(
                     : null,
                 RoundToTwo(part.PartPercentage),
                 partConfig.Warnings.Select(w => ToDto(w, sourceResultDtos)).OfType<AssessmentWarningDto>().ToArray(),
-                displayForm == null
-                    ? null
-                    : FormDto.Create(displayForm, formContexts[displayForm], owner.Id, allowedActions)
+                formDto
             ));
         }
 
