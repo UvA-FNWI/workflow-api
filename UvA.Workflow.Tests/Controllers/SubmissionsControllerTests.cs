@@ -532,6 +532,21 @@ public class SubmissionsControllerTests : ControllerTestsBase
         Assert.False(instance.Properties.ContainsKey("Course"));
     }
 
+    [Fact]
+    public async Task GenerateDummyData_SkipsQuestionsOnPagesExcludedBySources()
+    {
+        var (controller, instance) =
+            BuildControllerWithRoles(["SystemAdmin"], "AssessmentSupervisor", "AssessmentSupervisor");
+        var assessmentForm = _modelService.WorkflowDefinitions["Assessment"]
+            .Forms.Single(form => form.Name == "Assessment");
+
+        assessmentForm.Pages.Single(page => page.Name == "Consent").Sources = ["AssessmentReviewer"];
+
+        await controller.GenerateDummyData(instance.Id, "AssessmentSupervisor", _ct);
+
+        Assert.Null(instance.GetProperty("AssessmentSupervisor", "Consent"));
+    }
+
     private void MockAddOrUpdateUser() =>
         _userServiceMock.Setup(s => s.AddOrUpdateUser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<string>(), It.IsAny<Organization?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
