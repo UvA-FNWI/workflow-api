@@ -145,7 +145,7 @@ public class AssessmentDtoFactory(
                 RoundToTwo(part.PartPercentage),
                 partConfig.Warnings.Select(w => ToDto(w, sourceResultDtos, localization)).OfType<AssessmentWarningDto>()
                     .ToArray(),
-                formDto == null ? null : localization(formDto)
+                formDto == null ? null : localization.Apply(formDto)
             ));
         }
 
