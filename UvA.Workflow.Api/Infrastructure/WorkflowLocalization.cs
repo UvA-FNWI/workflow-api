@@ -47,8 +47,12 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
 
     public ScreenDataDto Apply(ScreenDataDto screen) => screen with
     {
-        Columns = screen.Columns.Select(column => column with { Title = Resolve(column.Title) }).ToArray(),
-        Groups = screen.Groups?.Select(group => group with { Title = Resolve(group.Title) }).ToArray(),
+        Columns = screen.Columns.Select(Apply).ToArray(),
+        Groups = screen.Groups?.Select(group => group with
+        {
+            Title = Resolve(group.Title),
+            Columns = group.Columns.Select(Apply).ToArray()
+        }).ToArray(),
         BulkActions = screen.BulkActions?.Select(Apply).ToArray()
     };
 
@@ -101,6 +105,8 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         };
 
     private ActionDto Apply(ActionDto action) => action with { Title = Resolve(action.Title) };
+
+    private ScreenColumnDto Apply(ScreenColumnDto column) => column with { Title = Resolve(column.Title) };
 
     private BulkAction Apply(BulkAction action)
     {

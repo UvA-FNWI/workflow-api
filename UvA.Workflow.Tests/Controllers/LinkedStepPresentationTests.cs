@@ -298,11 +298,11 @@ public class LinkedStepPresentationTests
 
         var data = await screens.GetScreenData("Overview", "Parent", default);
 
-        Assert.Equal("Progress", Assert.Single(data.Columns).Title.Nl);
         Assert.Equal("Print", Assert.Single(data.BulkActions!).Label.Nl);
         Assert.Equal("Afdrukken", Assert.Single(overview.BulkActions).Label.Nl);
         var group = Assert.Single(data.Groups!, group => group.Rows.Length > 0);
         Assert.Equal("Shared", group.Title.Nl);
+        Assert.Equal("Progress", Assert.Single(group.Columns).Title.Nl);
         var row = Assert.Single(group.Rows);
         var progress = Assert.IsType<ProgressInformationDto>(Assert.Single(row.Values).Value);
         Assert.Equal("Samen uploaden", progress.Text.En);
