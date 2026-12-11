@@ -70,7 +70,11 @@ public class SurfConextAuthenticationHandler : AuthenticationHandler<SurfConextO
         if (!resp.Active)
             return AuthenticateResult.Fail("inactive token");
 
-        if (string.IsNullOrEmpty(resp.FullName) ||
+        var isEduId = IsEduIdAuthentication(resp);
+        var displayName = !isEduId && !string.IsNullOrWhiteSpace(resp.DisplayName)
+            ? resp.DisplayName.Trim()
+            : resp.FullName;
+        if (string.IsNullOrEmpty(displayName) ||
             string.IsNullOrEmpty(resp.Email))
             return AuthenticateResult.Fail("missing name or email");
 
@@ -81,9 +85,9 @@ public class SurfConextAuthenticationHandler : AuthenticationHandler<SurfConextO
         if (string.IsNullOrWhiteSpace(uid))
             return AuthenticateResult.Fail("missing uid");
 
-        if (IsEduIdAuthentication(resp))
+        if (isEduId)
         {
-            var resolvedUser = await eduIdUserService.ResolveAuthenticatedUser(uid, resp.FullName, resp.Email);
+            var resolvedUser = await eduIdUserService.ResolveAuthenticatedUser(uid, displayName, resp.Email);
             if (resolvedUser == null)
             {
                 Context.Items[SurfconextError] = "EduID user is not invited.";
@@ -95,7 +99,7 @@ public class SurfConextAuthenticationHandler : AuthenticationHandler<SurfConextO
             var organization = await userService.GetOrganizationForUser(uid);
             await userService.AddOrUpdateUser(
                 uid,
-                resp.FullName,
+                displayName,
                 resp.Email,
                 UserProviderKeys.Internal,
                 organization);
