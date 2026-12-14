@@ -147,6 +147,11 @@ public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGloba
     public Step? FindOpenStep(WorkflowInstance instance, ObjectContext? context = null)
         => ResolveProgression(instance, context, useSavedStep: false).Current;
 
+    /// <summary>
+    /// Finds the current step and any active alongside steps.
+    /// An alongside step inside a group can become active once the preceding regular step
+    /// finishes. An alongside step that follows the group waits for the whole group to finish.
+    /// </summary>
     private (Step? Current, List<Step> Alongside, ObjectContext Context) ResolveProgression(
         WorkflowInstance instance, ObjectContext? context, bool useSavedStep = true)
     {
