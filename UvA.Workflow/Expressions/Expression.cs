@@ -87,8 +87,10 @@ public record Expression
             from == null || to == null ? null : (int)Math.Ceiling((to.Value.Date - from.Value.Date).TotalDays)),
         ["formatDate"] = new Function<DateTime?, string, string?>((culture, date, format) =>
             date?.ToString(format, culture ?? CultureInfo.InvariantCulture)),
-        ["dateLong"] = new Function<DateTime?, string?>(d => d?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)),
-        ["dateShort"] = new Function<DateTime?, string?>(d => d?.ToString("dd/MM", CultureInfo.InvariantCulture)),
+        ["dateLong"] = new Function<DateTime?, string?>((culture, date) =>
+            date?.ToString("dd/MM/yyyy", culture ?? CultureInfo.InvariantCulture)),
+        ["dateShort"] = new Function<DateTime?, string?>((culture, date) =>
+            date?.ToString("dd/MM", culture ?? CultureInfo.InvariantCulture)),
         ["latest"] = new Function<DateTime?, DateTime?, DateTime?>((a, b)
             => a == null ? b : b == null ? a : a > b ? a : b),
         ["if"] = new Function<bool, object?, object?, object?>((b, t1, t2) => b ? t1 : t2),

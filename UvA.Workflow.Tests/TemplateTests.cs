@@ -7,9 +7,9 @@ namespace UvA.Workflow.Tests;
 public class TemplateTests
 {
     [Theory]
-    [InlineData("dateLong", "07-09-2026")]
-    [InlineData("dateShort", "07/09")]
-    public void DateHelpers_FormatDatesAndTrackLookup(string helper, string expected)
+    [InlineData("dateLong", "07/09/2026", "07-09-2026")]
+    [InlineData("dateShort", "07/09", "07-09")]
+    public void DateHelpers_FormatDatesAndTrackLookup(string helper, string english, string dutch)
     {
         var source = "{{ " + helper + "(LastEvent) }}";
         var template = new Template(source);
@@ -18,12 +18,12 @@ public class TemplateTests
             ["LastEvent"] = new DateTime(2026, 9, 7)
         });
 
-        Assert.Equal(expected, template.Apply(context));
+        Assert.Equal(english, template.Apply(context));
         Assert.Equal(["LastEvent"], template.Properties.AsSpan());
 
         var translated = BilingualTemplate.Create(new BilingualString(source, source)).Apply(context);
-        Assert.Equal(expected, translated.En);
-        Assert.Equal(expected, translated.Nl);
+        Assert.Equal(english, translated.En);
+        Assert.Equal(dutch, translated.Nl);
     }
 
     [Theory]
