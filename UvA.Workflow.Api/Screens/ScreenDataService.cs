@@ -141,6 +141,7 @@ public class ScreenDataService(
                     ColumnType.CurrentStep => localization.Apply(StepProgressResolver.ResolveProgress(rowDefinition,
                         context.CurrentStep, context, viewableSources: viewableSources)),
                     ColumnType.RelatedUsers => GetRelatedUsersScreen(definition, context),
+                    ColumnType.WorkflowType => localization.Resolve(rowDefinition.DisplayTitle),
                     _ => localization.ResolveValue(column.GetValue(context))
                 };
                 processedValues[columnDto.Id] = value;
