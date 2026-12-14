@@ -11,6 +11,8 @@ public sealed class GitHubAppToken(
     IHttpClientFactory clients,
     IOptions<WorkflowAuthoringOptions> options)
 {
+    // A cached signer would retain the RSA instance disposed after each token exchange.
+    private static readonly CryptoProviderFactory SigningFactory = new() { CacheSignatureProviders = false };
     private readonly SemaphoreSlim _lock = new(1);
     private InstallationToken? _token;
 
@@ -36,13 +38,14 @@ public sealed class GitHubAppToken(
                 throw new WorkflowAuthoringException(503, "AuthoringUnavailable", "The GitHub App key is invalid.");
             }
 
-            var jwt = new JwtSecurityToken(new JwtHeader(new SigningCredentials(new RsaSecurityKey(rsa),
-                SecurityAlgorithms.RsaSha256)), new JwtPayload
-            {
-                [JwtRegisteredClaimNames.Iss] = settings.GitHubAppId,
-                [JwtRegisteredClaimNames.Iat] = now.AddSeconds(-60).ToUnixTimeSeconds(),
-                [JwtRegisteredClaimNames.Exp] = now.AddMinutes(8).ToUnixTimeSeconds()
-            });
+            var key = new RsaSecurityKey(rsa) { CryptoProviderFactory = SigningFactory };
+            var jwt = new JwtSecurityToken(new JwtHeader(new SigningCredentials(key, SecurityAlgorithms.RsaSha256)),
+                new JwtPayload
+                {
+                    [JwtRegisteredClaimNames.Iss] = settings.GitHubAppId,
+                    [JwtRegisteredClaimNames.Iat] = now.AddSeconds(-60).ToUnixTimeSeconds(),
+                    [JwtRegisteredClaimNames.Exp] = now.AddMinutes(8).ToUnixTimeSeconds()
+                });
 
             var repo = WorkflowAuthoringOptions.RepositoryName(settings.RepoUrl)!.Split('/')[1];
             using var client = clients.CreateClient(ClientName);

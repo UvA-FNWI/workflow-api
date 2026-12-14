@@ -31,6 +31,7 @@ public class WorkflowDraftsControllerTests
     private const string Folder = "Projects/Example";
     private const string FormPath = Folder + "/Forms/Start.yaml";
     private const string SecondFormPath = Folder + "/Forms/Followup.yaml";
+    private const string FollowupForm = "pages:\n  - name: Followup\n    elements:\n      - text: Follow-up text\n";
     private const string FieldsPath = Folder + "/Fields.yaml";
     private const string Fields = "properties:\n  - name: Feedback\n    type: String\n    text: Old label\n";
 
@@ -39,9 +40,118 @@ public class WorkflowDraftsControllerTests
 
     private static readonly string BaseSha = new('a', 40);
     private static readonly string HeadSha = new('b', 40);
+    private static readonly string SecondHeadSha = new('f', 40);
     private static readonly string MergedSha = new('c', 40);
     private static readonly string UpdatedTargetSha = new('e', 40);
     private static readonly string Id = $"{BaseSha}-{new string('d', 32)}";
+
+    [Fact]
+    public async Task GitHubApp_RefreshesAnExpiringTokenAndReusesTheReplacement()
+    {
+        using var github = new GitHub { ExpireFirstToken = true };
+        var editor = Controller(github, "editor");
+        var ct = CancellationToken.None;
+
+        await editor.ListDrafts("example", ct);
+        await editor.ListDrafts("example", ct);
+        await editor.ListDrafts("example", ct);
+
+        Assert.Equal(2, github.TokenRequests);
+    }
+
+    [Fact]
+    public async Task DraftForm_CanProposeAfterRemovingTheLastUseOfASavedNewQuestion()
+    {
+        using var github = new GitHub { Head = BaseSha, LoseSaveResponse = false, LoseProposalResponse = false };
+        var editor = Controller(github, "editor");
+        var ct = CancellationToken.None;
+        var added = await editor.Save("example", Id, new DraftWorkspaceInput(BaseSha, new()
+        {
+            [FieldsPath] = Fields + "  - name: Extra\n    type: String\n    text: New question\n",
+            [FormPath] = Form + "      - question: Extra\n"
+        }, []), ct);
+
+        // Remove from this page only sends the form. Feedback already existed before this draft.
+        var renamed = Form.Replace("Old page", "Renamed").Replace("      - question: Feedback\n", "");
+        var remove = new DraftWorkspaceInput(added.Draft.HeadSha, new() { [FormPath] = renamed }, []);
+        var saved = await editor.Save("example", Id, remove, ct);
+        Assert.Equal(Fields, saved.Files[FieldsPath]);
+        Assert.Equal(renamed, saved.Files[FormPath]);
+        Assert.Equal(saved.Draft, (await editor.Save("example", Id, remove, ct)).Draft);
+        Assert.Equal(2, github.Saves);
+
+        var proposed = await editor.Propose("example", Id, new DraftHeadInput(saved.Draft.HeadSha), ct);
+        Assert.Equal(saved.Draft.HeadSha, proposed.PullRequest?.HeadSha);
+    }
+
+    [Fact]
+    public async Task DraftForm_RemovingOneDraftQuestionKeepsOtherEditsAndComments()
+    {
+        using var github = new GitHub { Head = BaseSha, LoseSaveResponse = false, LoseProposalResponse = false };
+        var editor = Controller(github, "editor");
+        var ct = CancellationToken.None;
+        const string extra = "  - name: Extra\n    type: String\n    text: Remove me\n";
+        const string retained = "  - name: Details\n    type: String\n    text: Details # Keep this comment\n";
+        const string form = Form + "      - question: Details\n";
+        var added = await editor.Save("example", Id, new DraftWorkspaceInput(BaseSha, new()
+        {
+            [FieldsPath] = Fields + extra + retained,
+            [FormPath] = form + "      - question: Extra\n"
+        }, []), ct);
+
+        var edited = Fields.Replace("Old label", "New label");
+        var remove = new DraftWorkspaceInput(added.Draft.HeadSha, new()
+        {
+            [FieldsPath] = edited + extra + retained, [FormPath] = form
+        }, []);
+        var preview = await editor.Preview("example", Id, FormPath, remove, ct);
+        Assert.Equal("New label", preview.Pages[0].Elements[1].Question?.Text.En);
+        var saved = await editor.Save("example", Id, remove, ct);
+        Assert.Equal(edited + retained, saved.Files[FieldsPath]);
+        var proposed = await editor.Propose("example", Id, new DraftHeadInput(saved.Draft.HeadSha), ct);
+        Assert.Equal("open", proposed.PullRequest?.State);
+    }
+
+    [Fact]
+    public async Task DraftForm_PreservesANewQuestionStillUsedInAnotherForm()
+    {
+        using var github = new GitHub { Head = BaseSha, LoseSaveResponse = false };
+        var editor = Controller(github, "editor");
+        var ct = CancellationToken.None;
+        const string fields = Fields + "  - name: Extra\n    type: String\n    text: New question\n";
+        const string question = "      - question: Extra\n";
+        var added = await editor.Save("example", Id, new DraftWorkspaceInput(BaseSha, new()
+        {
+            [FieldsPath] = fields, [FormPath] = Form + question, [SecondFormPath] = FollowupForm + question
+        }, []), ct);
+
+        var remove = new DraftWorkspaceInput(added.Draft.HeadSha, new() { [FormPath] = Form }, []);
+        var saved = await editor.Save("example", Id, remove, ct);
+        Assert.Equal(fields, saved.Files[FieldsPath]);
+        Assert.Equal(FollowupForm + question, saved.Files[SecondFormPath]);
+    }
+
+    [Fact]
+    public async Task DraftForm_CanRelabelAQuestionWithChoiceNamesStartingWithDigits()
+    {
+        var original = Fields.Replace("type: String", "type: GraduationDate!") +
+                       "    values:\n      - name: 02_2027\n        text: February 2027\n    control: Dropdown\n";
+        using var github = new GitHub
+        {
+            Head = BaseSha, BaseFields = original, LoseSaveResponse = false, LoseProposalResponse = false
+        };
+        var editor = Controller(github, "editor");
+        var ct = CancellationToken.None;
+        var updated = original.Replace("Old label", "Expected graduation date");
+        var input = new DraftWorkspaceInput(BaseSha, new() { [FieldsPath] = updated }, []);
+
+        var preview = await editor.Preview("example", Id, FormPath, input, ct);
+        Assert.Equal("Expected graduation date", preview.Pages[0].Elements[1].Question?.Text.En);
+        var saved = await editor.Save("example", Id, input, ct);
+        Assert.Equal(updated, saved.Files[FieldsPath]);
+        var proposed = await editor.Propose("example", Id, new DraftHeadInput(saved.Draft.HeadSha), ct);
+        Assert.Equal("open", proposed.PullRequest?.State);
+    }
 
     [Fact]
     public async Task DraftForm_CanRenamePageWithExistingTemplatedText()
@@ -528,8 +638,10 @@ public class WorkflowDraftsControllerTests
     private sealed class GitHub : HttpMessageHandler
     {
         private const string Branch = "builder/example/";
-        private string _savedFields = Fields;
-        private string _savedForm = Form.Replace("Old text", "Existing edit");
+        private readonly Dictionary<string, string> _savedFiles = [];
+        private readonly Dictionary<string, byte[]> _revisions = [];
+        public bool ExpireFirstToken { get; init; }
+        public int TokenRequests { get; private set; }
         public int Requests { get; private set; }
         public int Saves { get; private set; }
         public int Proposals { get; private set; }
@@ -542,10 +654,12 @@ public class WorkflowDraftsControllerTests
         public string Target { get; set; } = BaseSha;
         public bool ExtraFile { get; init; }
         public bool LoseSaveResponse { get; init; } = true;
-        public List<string> ChangedPaths { get; } = [];
+        public bool LoseProposalResponse { get; init; } = true;
+        public HashSet<string> ChangedPaths { get; } = [];
         public bool MissingArchiveForm { get; init; }
         public string? OverrideFields { get; init; }
         public string BaseForm { get; init; } = Form;
+        public string BaseFields { get; init; } = Fields;
 
         public HttpClient NewClient()
         {
@@ -559,7 +673,13 @@ public class WorkflowDraftsControllerTests
             var path = request.RequestUri!.AbsolutePath;
             var operation = request.Method.Method;
             if (path.EndsWith("/access_tokens", StringComparison.Ordinal))
-                return Json(new { token = "installation-token", expires_at = DateTimeOffset.UtcNow.AddHours(1) });
+            {
+                TokenRequests++;
+                var lifetime = ExpireFirstToken && TokenRequests == 1 ? 1 : 60;
+                return Json(new
+                    { token = "installation-token", expires_at = DateTimeOffset.UtcNow.AddMinutes(lifetime) });
+            }
+
             if (path == "/repos/example/config" && operation == "GET")
                 return Json(new { node_id = "repository-id" });
             if (path.EndsWith("/git/ref/heads/sandbox", StringComparison.Ordinal))
@@ -607,7 +727,7 @@ public class WorkflowDraftsControllerTests
                     return Json(new { data = new { updateRefs = new { clientMutationId = (string?)null } } });
                 }
 
-                Assert.Equal(BaseSha, input.GetProperty("expectedHeadOid").GetString());
+                Assert.Equal(Head, input.GetProperty("expectedHeadOid").GetString());
                 Assert.Equal(Branch + Id, input.GetProperty("branch").GetProperty("branchName").GetString());
                 foreach (var addition in input.GetProperty("fileChanges").GetProperty("additions").EnumerateArray())
                 {
@@ -615,26 +735,34 @@ public class WorkflowDraftsControllerTests
                     var content =
                         Encoding.UTF8.GetString(
                             Convert.FromBase64String(addition.GetProperty("contents").GetString()!));
-                    ChangedPaths.Add(changedPath);
-                    if (changedPath == FormPath)
-                        _savedForm = content;
-                    else if (changedPath == FieldsPath)
-                        _savedFields = content;
+                    var original = changedPath switch
+                    {
+                        FormPath => BaseForm,
+                        SecondFormPath => FollowupForm,
+                        FieldsPath => BaseFields,
+                        _ => throw new InvalidOperationException($"Unexpected change to {changedPath}")
+                    };
+                    _savedFiles[changedPath] = content;
+                    if (content == original)
+                        ChangedPaths.Remove(changedPath);
                     else
-                        throw new InvalidOperationException($"Unexpected change to {changedPath}");
+                        ChangedPaths.Add(changedPath);
                 }
 
-                Head = HeadSha;
+                Head = Head == BaseSha ? HeadSha : SecondHeadSha;
+                _revisions.Add(Head, Archive(true));
                 Saves++;
                 if (LoseSaveResponse)
                     throw new HttpRequestException("Save accepted before connection closed.");
 
-                return Json(new { data = new { createCommitOnBranch = new { commit = new { oid = HeadSha } } } });
+                return Json(new { data = new { createCommitOnBranch = new { commit = new { oid = Head } } } });
             }
 
             if (path.EndsWith($"/git/commits/{HeadSha}", StringComparison.Ordinal))
                 return Json(new { parents = new[] { new { sha = BaseSha } } });
-            if (path.EndsWith($"/compare/{Target}...{HeadSha}", StringComparison.Ordinal))
+            if (path.EndsWith($"/git/commits/{SecondHeadSha}", StringComparison.Ordinal))
+                return Json(new { parents = new[] { new { sha = HeadSha } } });
+            if (path.EndsWith($"/compare/{Target}...{Head}", StringComparison.Ordinal))
                 return Json(new
                 {
                     merge_base_commit = new { sha = BaseSha },
@@ -644,11 +772,14 @@ public class WorkflowDraftsControllerTests
                 });
             var sha = path.Split('/')[^1];
             if (path == $"/repos/example/config/tarball/{sha}" &&
-                (sha == BaseSha || sha == HeadSha || sha == UpdatedTargetSha))
+                (sha == BaseSha || sha == HeadSha || sha == UpdatedTargetSha || _revisions.ContainsKey(sha)))
             {
                 Assert.Equal("installation-token", request.Headers.Authorization?.Parameter);
                 return new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new ByteArrayContent(Archive(sha == HeadSha, sha == UpdatedTargetSha)) };
+                {
+                    Content = new ByteArrayContent(_revisions.GetValueOrDefault(sha) ??
+                                                   Archive(sha == HeadSha, sha == UpdatedTargetSha))
+                };
             }
 
             if (path.EndsWith("/pulls", StringComparison.Ordinal) && operation == "GET")
@@ -658,7 +789,9 @@ public class WorkflowDraftsControllerTests
                 using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                 Assert.Equal("sandbox", payload.RootElement.GetProperty("base").GetString());
                 Proposals++;
-                throw new HttpRequestException("PR accepted before connection closed.");
+                if (LoseProposalResponse)
+                    throw new HttpRequestException("PR accepted before connection closed.");
+                return Json(PullRequest());
             }
 
             if (path.EndsWith("/pulls/42/merge", StringComparison.Ordinal))
@@ -727,7 +860,7 @@ public class WorkflowDraftsControllerTests
                 state = Merges > 0 || Closed ? "closed" : "open",
                 merged_at = Merges > 0 ? "2026-11-18T10:00:00Z" : null,
                 merge_commit_sha = Merges > 0 ? MergedSha : null,
-                head = new { @ref = Branch + Id, sha = HeadSha, repo = new { full_name = "example/config" } }
+                head = new { @ref = Branch + Id, sha = Head ?? HeadSha, repo = new { full_name = "example/config" } }
             };
         }
 
@@ -743,10 +876,16 @@ public class WorkflowDraftsControllerTests
                     "name: Example\ninheritsFrom: Base\ntitlePlural: Examples\nproperties: []\n");
                 if (shared)
                     Write("Projects/Other/Entity.yaml", "name: Other\ninheritsFrom: Example\ntitlePlural: Others\n");
-                Write(FieldsPath, draft ? OverrideFields ?? _savedFields : Fields);
-                Write(SecondFormPath, "pages:\n  - name: Followup\n    elements:\n      - text: Follow-up text\n");
+                Write(FieldsPath,
+                    draft && OverrideFields is not null ? OverrideFields : Content(FieldsPath, BaseFields));
+                Write(SecondFormPath, Content(SecondFormPath, FollowupForm));
                 if (!MissingArchiveForm)
-                    Write(FormPath, draft ? _savedForm : BaseForm);
+                    Write(FormPath, draft && _savedFiles.Count == 0
+                        ? BaseForm.Replace("Old text", "Existing edit")
+                        : Content(FormPath, BaseForm));
+
+                string Content(string path, string original) =>
+                    draft ? _savedFiles.GetValueOrDefault(path, original) : original;
 
                 void Write(string path, string text)
                 {

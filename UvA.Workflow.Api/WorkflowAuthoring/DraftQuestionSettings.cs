@@ -277,7 +277,7 @@ internal static partial class DraftQuestionSettings
     private static Dictionary<string, object> Choice(YamlNode value)
     {
         if (value is not YamlMappingNode choice || choice.Children.Count != 2 ||
-            Text(choice, "name") is not { } name || !Identifier().IsMatch(name) ||
+            Text(choice, "name") is not { } name || !ChoiceName().IsMatch(name) ||
             DraftYaml.Child(choice, "text") is not { } label)
             throw Invalid();
         return new() { ["name"] = name, ["text"] = Localized(label) };
@@ -307,4 +307,7 @@ internal static partial class DraftQuestionSettings
 
     [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9_-]{0,127}\z")]
     private static partial Regex Identifier();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z")]
+    private static partial Regex ChoiceName();
 }

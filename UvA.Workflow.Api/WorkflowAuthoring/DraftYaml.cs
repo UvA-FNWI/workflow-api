@@ -22,6 +22,73 @@ internal static class DraftYaml
 
     public static string? Name(YamlMappingNode node) => (Child(node, "name") as YamlScalarNode)?.Value;
 
+    public static string RemoveProperties(string source, string original, IReadOnlySet<string> unused)
+    {
+        var root = ParseRoot(source);
+        var removed = new List<(YamlNode First, YamlNode Last)>();
+        var properties = Child(root, "properties");
+        if (properties is YamlSequenceNode list)
+        {
+            foreach (var item in list.Children.OfType<YamlMappingNode>().ToArray())
+            {
+                if (Name(item) is not { } name || !unused.Contains(name)) continue;
+                removed.Add((item, item));
+                list.Children.Remove(item);
+            }
+        }
+        else if (properties is YamlMappingNode map)
+        {
+            foreach (var (key, value) in map.Children.ToArray())
+            {
+                if (key is not YamlScalarNode { Value: { } name } || !unused.Contains(name)) continue;
+                removed.Add((key, value));
+                map.Children.Remove(key);
+            }
+        }
+
+        if (removed.Count == 0)
+            return source;
+
+        var baseline = ParseRoot(original);
+        if (properties is YamlSequenceNode { Children.Count: 0 } or YamlMappingNode { Children.Count: 0 } &&
+            Child(baseline, "properties") is null)
+            root.Children.Remove(new YamlScalarNode("properties"));
+        if (root.Equals(baseline))
+            return original;
+
+        // Keep comments and formatting on the other properties when removing whole block entries.
+        if (properties is YamlSequenceNode { Style: SequenceStyle.Block, Children.Count: > 0 } or
+            YamlMappingNode { Style: MappingStyle.Block, Children.Count: > 0 })
+        {
+            var patched = source;
+            foreach (var (start, end) in removed.OrderByDescending(item => item.First.Start.Index))
+            {
+                var first = source.LastIndexOf('\n', checked((int)start.Start.Index)) + 1;
+                var last = source.IndexOf('\n', DraftQuestionSettings.ScopeEnd(source, end));
+                patched = patched[..first] + (last < 0 ? "" : patched[(last + 1)..]);
+            }
+
+            if (Matches(patched, root))
+                return patched;
+        }
+
+        using var writer = new StringWriter();
+        new YamlStream(new YamlDocument(root)).Save(writer, false);
+        return writer.ToString();
+    }
+
+    private static bool Matches(string patched, YamlMappingNode expected)
+    {
+        try
+        {
+            return ParseRoot(patched).Equals(expected);
+        }
+        catch (YamlException)
+        {
+            return false;
+        }
+    }
+
     // Tagged or aliased values can change meaning beyond the edited field.
     public static bool IsUnmarked(YamlNode node)
         => node.Anchor.IsEmpty && node.Tag.IsEmpty && (node switch
@@ -51,14 +118,7 @@ internal static class DraftYaml
         foreach (var edit in edits.OrderByDescending(edit => edit.Offset))
             patched = edit.Apply(patched);
 
-        try
-        {
-            return ParseRoot(patched).Equals(after) ? patched : proposed;
-        }
-        catch (YamlException)
-        {
-            return proposed;
-        }
+        return Matches(patched, after) ? patched : proposed;
 
         void Collect(YamlNode previous, YamlNode next, bool inFlow)
         {

@@ -432,6 +432,29 @@ internal sealed partial class DraftWorkspace
     private HashSet<string> QuestionNames() => _forms.Values.SelectMany(form => form.Pages)
         .SelectMany(page => page.Questions).Select(question => question.Name).ToHashSet(StringComparer.Ordinal);
 
+    public HashSet<string> DetachedQuestions(DraftWorkspace next)
+    {
+        var names = QuestionNames();
+        names.ExceptWith(next.QuestionNames());
+        names.IntersectWith(next.Definition.Properties.Select(property => property.Name));
+        return names;
+    }
+
+    public void RemoveUnusedProperties(DraftWorkspace baseline, IReadOnlySet<string> unused,
+        Dictionary<string, string> changes)
+    {
+        foreach (var (path, source) in Files)
+        {
+            if (!IsPropertyFile(path, _project.Folder) || !baseline.Files.TryGetValue(path, out var original) ||
+                source == original)
+                continue;
+
+            var updated = DraftYaml.RemoveProperties(source, original, unused);
+            if (updated != source)
+                changes[path] = updated;
+        }
+    }
+
     private static Dictionary<string, YamlMappingNode> Named(YamlNode? node, bool allowMapping = false)
     {
         if (node is null)

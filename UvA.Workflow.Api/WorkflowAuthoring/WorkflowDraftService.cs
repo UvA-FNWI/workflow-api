@@ -91,7 +91,7 @@ public sealed class WorkflowDraftService(
             return await RecoverSave(draft);
 
         var current = await ReadWorkspace(draft.HeadSha, project, ct);
-        var (candidate, changes) = Apply(current, input);
+        var (candidate, changes) = await Apply(current, input, draft.BaseSha, project, ct);
         if (changes.Count == 0)
             return current.View(draft, true);
 
@@ -120,7 +120,7 @@ public sealed class WorkflowDraftService(
                 await git.IsDirectChild(latest.HeadSha, input.ExpectedHeadSha, ct))
             {
                 var original = await ReadWorkspace(input.ExpectedHeadSha, project, ct);
-                var (_, intended) = Apply(original, input);
+                var (_, intended) = await Apply(original, input, latest.BaseSha, project, ct);
                 var saved = await ReadWorkspace(latest.HeadSha, project, ct);
                 if (intended.Count > 0 && saved.Files.Count == original.Files.Count &&
                     original.Files.All(file => saved.Files.TryGetValue(file.Key, out var content) &&
@@ -154,12 +154,35 @@ public sealed class WorkflowDraftService(
         if (input.Files.Count > 0)
             EnsureOpen(draft);
         var workspace = await ReadWorkspace(draft.HeadSha, project, ct);
-        return Apply(workspace, input).Workspace;
+        return (await Apply(workspace, input, draft.BaseSha, project, ct)).Workspace;
     }
 
-    private static (DraftWorkspace Workspace, Dictionary<string, string> Changes) Apply(
-        DraftWorkspace workspace, DraftWorkspaceInput input)
-        => Edit(() => workspace.Apply(input.Files, input.YamlFiles));
+    private async Task<(DraftWorkspace Workspace, Dictionary<string, string> Changes)> Apply(
+        DraftWorkspace workspace, DraftWorkspaceInput input, string baseSha, WorkflowAuthoringProject project,
+        CancellationToken ct)
+    {
+        var result = Edit(() => workspace.Apply(input.Files, input.YamlFiles));
+        if (input.ExpectedHeadSha == baseSha || result.Changes.Count == 0)
+            return result;
+
+        // After a save the editor no longer knows which properties were created in this draft.
+        // Only fetch the base if a question lost its last reference but its definition remains.
+        var unused = workspace.DetachedQuestions(result.Workspace);
+        if (unused.Count == 0)
+            return result;
+
+        var baseline = await ReadWorkspace(baseSha, project, ct);
+        unused.ExceptWith(baseline.Definition.Properties.Select(property => property.Name));
+        if (unused.Count == 0)
+            return result;
+
+        return Edit(() =>
+        {
+            var changes = result.Changes;
+            result.Workspace.RemoveUnusedProperties(baseline, unused, changes);
+            return workspace.Apply(changes, changes.Keys);
+        });
+    }
 
     public async Task<WorkflowDraft> Propose(string projectId, string id, WorkflowAuthoringProject project,
         string expectedHead, string actorId, CancellationToken ct)
