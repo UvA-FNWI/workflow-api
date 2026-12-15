@@ -31,6 +31,7 @@ public record WorkflowInstanceDto(
     string[] ViewerRoles,
     InfoCardDto[] InfoCards,
     RelatedScreenDto[] RelatedScreens,
+    PreviewableFormDto[] PreviewableForms,
     bool WorkflowStopped = false,
     BilingualString? StopMessage = null,
     int? OpenMessageThreadCount = null,
@@ -100,6 +101,7 @@ public record StepDto(
     UndoCandidateDto? UndoCandidate = null,
     List<SubmissionDto>? Submissions = null,
     bool IsAvailable = false,
+    bool IsActive = false,
     ImportedStepSourceDto? ImportedFrom = null,
     StepImportStatus? ImportStatus = null,
     string Group = SectionGroups.DefaultId);

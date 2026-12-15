@@ -34,6 +34,7 @@ public record ScreenDataDto(
 public record ScreenGroupDto(
     string Name,
     BilingualString Title,
+    ScreenColumnDto[] Columns,
     ScreenRowDto[] Rows);
 
 public record ScreenColumnDto(
@@ -73,6 +74,9 @@ public record ScreenColumnDto(
 
         if (column.Type == ColumnType.CurrentStep)
             return DataType.Object;
+
+        if (column.Type == ColumnType.WorkflowType)
+            return DataType.LocalString;
 
         // Event columns are DateTime
         if (column.Property != null && column.Property.EndsWith("Event"))

@@ -23,7 +23,10 @@ public enum RoleAction
     ViewResults,
     ViewCorrespondence,
     ViewHistory,
-    ExportInstancePdf
+    ExportInstancePdf,
+    AccessGlobalAdminTools,
+    ImpersonateUsers,
+    Preview
 }
 
 public class Action

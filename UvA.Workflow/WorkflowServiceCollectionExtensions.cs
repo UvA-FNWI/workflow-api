@@ -22,6 +22,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<ICurrentUserAccessor, NullCurrentUserAccessor>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IUserSearchSource, RepositoryUserSearchSource>();
+        services.AddScoped<UserSourceResolver>();
         services.AddScoped<IOrganizationService, OrganizationService>();
 
         services.AddScoped<WorkflowInstanceService>();
@@ -53,6 +54,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<IAnswerService, AnswerService>();
         services.AddScoped<DummyAnswerGenerator>();
         services.AddScoped<SubmissionService>();
+        services.AddScoped<FormPreviewService>();
         services.AddScoped<RightsService>();
         services.AddScoped<MessageService>();
         services.AddScoped<MessageThreadCountEnricher>();
