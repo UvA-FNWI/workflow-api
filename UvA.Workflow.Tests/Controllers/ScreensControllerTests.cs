@@ -214,7 +214,7 @@ public class ScreensControllerTests : ControllerTestsBase
             }
         ]);
 
-        var result = await controller.GetScreenData("Project", "Projects", _ct);
+        var result = await controller.GetScreenData("Project", "Projects", null, _ct);
 
         var response = Assert.IsType<ScreenDataDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var proposal = response.Groups!.Single(group => group.Name == "approve-subject");
