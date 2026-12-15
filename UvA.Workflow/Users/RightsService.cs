@@ -388,9 +388,9 @@ public class RightsService(
         HashSet<string>? catalogueIsoPo = catalogueAccess != null
             ? await catalogueAccess.GetRegisterViewAllRoleNames()
             : null;
-        var roleActions = GetAllowedActions(instance, context, [stepName], roles, actions, instanceRoleNames,
+        // Scoped to operation step only — do not re-filter by current active steps (breaks Undo on earlier steps).
+        return GetAllowedActions(instance, context, [stepName], roles, actions, instanceRoleNames,
             catalogueIsoPo);
-        return GetAllowedActions(instance, context, roleActions);
     }
 
     private async Task<Role?[]> GetRealUserRoles(WorkflowInstance instance)
