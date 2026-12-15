@@ -92,7 +92,7 @@ public class ScreenConditionFilterTests
 
     static string ResolveSecurityConfigPath()
     {
-        var fixturePath = Path.Combine(UnitTestsHelpers.FixturesPath, "ScreenConditionFilters");
+        var fixturePath = Path.Combine(AppContext.BaseDirectory, "ScreenConditionFilters");
         if (Directory.Exists(fixturePath))
             return fixturePath;
 

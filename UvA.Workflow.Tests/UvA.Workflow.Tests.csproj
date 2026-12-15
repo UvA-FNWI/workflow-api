@@ -28,6 +28,7 @@
 
     <ItemGroup>
       <None Update="Fixtures\**\*" CopyToOutputDirectory="Always" />
+      <None Update="ScreenConditionFilters\**\*" CopyToOutputDirectory="Always" />
     </ItemGroup>
 
     <ItemGroup>
