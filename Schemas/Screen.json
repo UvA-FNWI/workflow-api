@@ -180,6 +180,7 @@
         "Normal",
         "CurrentStep",
         "RelatedUsers",
+        "WorkflowType",
         "Identifier"
       ]
     },

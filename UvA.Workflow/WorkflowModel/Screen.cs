@@ -135,6 +135,7 @@ public enum ColumnType
     Normal,
     CurrentStep,
     RelatedUsers,
+    WorkflowType,
     Identifier
 }
 
