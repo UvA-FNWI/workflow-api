@@ -16,7 +16,8 @@ public class Screen : INamed, IDeclaredKeys
     public string? WorkflowDefinition { get; set; }
 
     /// <summary>
-    /// Parent-scoped related-screen marker; such screens are omitted from the register overview hub.
+    /// Parent workflow for dossier-scoped related tables. Screens with <see cref="MatchProperty"/>
+    /// are omitted from the hub; other relation screens (e.g. DPIA) also list on the overview.
     /// </summary>
     public string? Relation { get; set; }
 
@@ -41,7 +42,14 @@ public class Screen : INamed, IDeclaredKeys
     public string? Group { get; set; }
 
     /// <summary>
-    /// Optional condition for showing this screen in overview navigation.
+    /// When true, a <see cref="Relation"/> screen is listed on the register overview hub
+    /// (unified related-assessment table on dossiers is separate).
+    /// </summary>
+    public bool Overview { get; set; }
+
+    /// <summary>
+    /// Optional condition that filters listed rows to matching instances.
+    /// Also used to decide whether a related screen is shown on an instance.
     /// </summary>
     public Condition? Condition { get; set; }
 

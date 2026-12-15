@@ -23,7 +23,11 @@
         "null",
         "string"
       ],
-      "description": "Parent-scoped related-screen marker; such screens are omitted from the register overview hub."
+      "description": "Parent workflow for dossier-scoped related tables. Omitted from the hub unless overview is true."
+    },
+    "overview": {
+      "type": "boolean",
+      "description": "When true (with relation set), list this screen on the register overview hub."
     },
     "title": {
       "description": "User-facing title for overview navigation and the screen page heading.",
@@ -68,7 +72,7 @@
       "description": "Overview / dossier section id; defaults to <see cref=\"F:UvA.Workflow.WorkflowModel.SectionGroups.DefaultId\"/> when omitted."
     },
     "condition": {
-      "description": "Optional condition for showing this screen in overview navigation.",
+      "description": "Optional condition that filters listed rows to matching instances. Also used to decide whether a related screen is shown on an instance.",
       "oneOf": [
         {
           "type": "null"
