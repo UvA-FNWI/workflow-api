@@ -68,7 +68,13 @@ public class WorkflowDefinitionDtoTests
             Screens =
             [
                 new Screen { Name = "FunctionAssignments", Columns = [] },
-                new Screen { Name = "OtherAssignments", Relation = "FunctionAssignment", Columns = [] },
+                new Screen
+                {
+                    Name = "OtherAssignments",
+                    Relation = "FunctionAssignment",
+                    MatchProperty = "Person",
+                    Columns = []
+                },
             ],
             Steps = []
         };
@@ -77,5 +83,44 @@ public class WorkflowDefinitionDtoTests
 
         Assert.Single(dto.Screens);
         Assert.Equal("FunctionAssignments", dto.Screens[0].Name);
+    }
+
+    [Fact]
+    public void CreateForAccessibleOverview_IncludesRelationScreens_WhenOverviewIsTrue()
+    {
+        var definition = new WorkflowDefinition
+        {
+            Name = "DpiaAssessment",
+            TitlePlural = new BilingualString("DPIAs", "DPIA's"),
+            Screens =
+            [
+                new Screen { Name = "Dpias", Relation = "Application", Overview = true, Columns = [] },
+            ],
+            Steps = []
+        };
+
+        var dto = WorkflowDefinitionDto.CreateForAccessibleOverview(definition);
+
+        Assert.Single(dto.Screens);
+        Assert.Equal("Dpias", dto.Screens[0].Name);
+    }
+
+    [Fact]
+    public void CreateForAccessibleOverview_ExcludesRelationScreens_WhenOverviewIsFalse()
+    {
+        var definition = new WorkflowDefinition
+        {
+            Name = "BomAssessment",
+            TitlePlural = new BilingualString("Measures", "Maatregelen"),
+            Screens =
+            [
+                new Screen { Name = "Boms", Relation = "Application", Columns = [] },
+            ],
+            Steps = []
+        };
+
+        var dto = WorkflowDefinitionDto.CreateForAccessibleOverview(definition);
+
+        Assert.Empty(dto.Screens);
     }
 }

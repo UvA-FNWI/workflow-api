@@ -16,7 +16,8 @@ public class Screen : INamed, IDeclaredKeys
     public string? WorkflowDefinition { get; set; }
 
     /// <summary>
-    /// Parent-scoped related-screen marker; such screens are omitted from the register overview hub.
+    /// Parent workflow for dossier-scoped related tables. Screens with <see cref="MatchProperty"/>
+    /// are omitted from the hub; other relation screens (e.g. DPIA) also list on the overview.
     /// </summary>
     public string? Relation { get; set; }
 
@@ -36,7 +37,19 @@ public class Screen : INamed, IDeclaredKeys
     public int? Index { get; set; }
 
     /// <summary>
-    /// Optional condition for showing this screen in overview navigation.
+    /// Overview / dossier section id; defaults to <see cref="SectionGroups.DefaultId"/> when omitted.
+    /// </summary>
+    public string? Group { get; set; }
+
+    /// <summary>
+    /// When true, a <see cref="Relation"/> screen is listed on the register overview hub
+    /// (unified related-assessment table on dossiers is separate).
+    /// </summary>
+    public bool Overview { get; set; }
+
+    /// <summary>
+    /// Optional condition that filters listed rows to matching instances.
+    /// Also used to decide whether a related screen is shown on an instance.
     /// </summary>
     public Condition? Condition { get; set; }
 
@@ -46,7 +59,18 @@ public class Screen : INamed, IDeclaredKeys
     public Column[] Columns { get; set; } = [];
 
     /// <summary>
-    /// Optional grouping configuration for screen data
+    /// Property values applied when creating an instance from this screen.
+    /// </summary>
+    public Dictionary<string, string>? Defaults { get; set; }
+
+    /// <summary>
+    /// When a related-screen request supplies parentId, list instances that share this
+    /// property with that instance instead of children by ParentId.
+    /// </summary>
+    public string? MatchProperty { get; set; }
+
+    /// <summary>
+    /// Optional grouping configuration for grouping screen data by steps
     /// </summary>
     public ScreenGrouping? Grouping { get; set; }
 

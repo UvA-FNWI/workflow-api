@@ -17,7 +17,9 @@ public record WorkflowDefinitionDto(
     bool IsPropertyOnly,
     IReadOnlyList<string> Languages,
     bool MessagesEnabled,
-    MessagesSettingsDto? Messages = null
+    MessagesSettingsDto? Messages = null,
+    bool PdfExportEnabled = false,
+    DocumentVersionsSettingsDto? DocumentVersions = null
 )
 {
     public static WorkflowDefinitionDto Create(WorkflowDefinition workflowDefinition,
@@ -45,11 +47,20 @@ public record WorkflowDefinitionDto(
             workflowDefinition.MessagesEnabled,
             workflowDefinition.Messages is { Enabled: true } settings
                 ? MessagesSettingsDto.From(settings)
+                : null,
+            workflowDefinition.IsPdfExportEnabled,
+            workflowDefinition.DocumentVersions is { } documentVersions
+                ? DocumentVersionsSettingsDto.From(documentVersions)
                 : null
         );
     }
 
-    /// <summary>Hub / landing: omit parent-scoped related screens (<see cref="Screen.Relation"/>).</summary>
+    /// <summary>
+    /// Hub / landing: top-level screens, plus related screens with <see cref="Screen.Overview"/>
+    /// (not <see cref="Screen.MatchProperty"/> parent scopes like other assignments).
+    /// </summary>
     public static WorkflowDefinitionDto CreateForAccessibleOverview(WorkflowDefinition workflowDefinition) =>
-        Create(workflowDefinition, screenFilter: static screen => string.IsNullOrEmpty(screen.Relation));
+        Create(workflowDefinition, screenFilter: static screen =>
+            string.IsNullOrEmpty(screen.Relation)
+            || screen.Overview && string.IsNullOrEmpty(screen.MatchProperty));
 }
