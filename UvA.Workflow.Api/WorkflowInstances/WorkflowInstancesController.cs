@@ -39,14 +39,14 @@ public class WorkflowInstancesController(
         var user = await userService.GetCurrentUser(ct);
         if (user == null) return Unauthorized();
 
+        var definition = modelService.WorkflowDefinitions[input.WorkflowDefinition];
         Dictionary<string, BsonValue>? initial = null;
         if (input.InitialProperties != null)
         {
             var changes = new List<(string[] Parts, PropertyDefinition Property, JsonElement Value)>();
             foreach (var entry in input.InitialProperties)
             {
-                var property = modelService.WorkflowDefinitions[input.WorkflowDefinition].Properties
-                    .GetOrDefault(entry.Key);
+                var property = definition.Properties.GetOrDefault(entry.Key);
                 if (property == null)
                     return BadRequest($"Property {entry.Key} does not exist");
                 changes.Add(([entry.Key], property, entry.Value));
@@ -63,6 +63,24 @@ public class WorkflowInstancesController(
             var converted = await ConvertPropertyChanges(draft, changes, ct);
             initial = changes.Select((change, index) => (Name: change.Parts[0], Value: converted[index]))
                 .ToDictionary(change => change.Name, change => change.Value);
+        }
+
+        var screenDefaults = string.IsNullOrEmpty(input.ScreenName)
+            ? null
+            : definition.Screens.GetOrDefault(input.ScreenName)?.Defaults;
+        if (screenDefaults is { Count: > 0 })
+        {
+            initial ??= new Dictionary<string, BsonValue>();
+            foreach (var (key, value) in screenDefaults)
+            {
+                if (initial.TryGetValue(key, out var existing) && existing != BsonNull.Value)
+                    continue;
+                var property = definition.Properties.GetOrDefault(key);
+                if (property == null)
+                    return BadRequest($"Property {key} does not exist");
+                initial[key] = await answerConversionService.ConvertToValue(
+                    JsonSerializer.SerializeToElement(value), property, ct);
+            }
         }
 
         WorkflowInstance instance;

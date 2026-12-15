@@ -671,6 +671,8 @@ public partial class ModelParser
 
     private void PreProcess(Screen screen, WorkflowDefinition workflowDefinition)
     {
+        PreProcess(screen.Condition, workflowDefinition);
+
         foreach (var group in screen.Grouping?.Groups ?? [])
             PreProcess(group.Condition, workflowDefinition);
 

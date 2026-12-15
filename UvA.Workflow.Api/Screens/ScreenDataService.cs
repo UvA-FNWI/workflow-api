@@ -34,6 +34,7 @@ public class ScreenDataService(
         var contexts = parentId != null
             ? await LoadParentScopedData(screen, workflowDefinition, ct, parentId)
             : await LoadData(screen, definition, ct);
+        contexts = FilterRowsByScreenCondition(screen, contexts);
         var viewableSources = await StepProgressResolver.GetViewableSources(contexts, rightsService);
 
         // Process the data and apply templates/expressions
@@ -61,10 +62,16 @@ public class ScreenDataService(
         return entity.Screens.GetOrDefault(screenName);
     }
 
+    private static List<ObjectContext> FilterRowsByScreenCondition(Screen screen, List<ObjectContext> contexts) =>
+        screen.Condition == null
+            ? contexts
+            : contexts.Where(context => screen.Condition.IsMet(context)).ToList();
+
     private Dictionary<string, string> BuildProjection(
         Column[] columns,
         string workflowDefinition,
-        IEnumerable<Lookup> progressLookups)
+        IEnumerable<Lookup> progressLookups,
+        IEnumerable<Lookup> conditionLookups)
     {
         if (!modelService.WorkflowDefinitions.TryGetValue(workflowDefinition, out var entity))
             throw new ArgumentException($"Entity type '{workflowDefinition}' not found");
@@ -83,6 +90,9 @@ public class ScreenDataService(
         }
 
         foreach (var lookup in progressLookups)
+            AddLookupToProjection(projection, lookup, entity);
+
+        foreach (var lookup in conditionLookups)
             AddLookupToProjection(projection, lookup, entity);
 
         return projection;
@@ -196,7 +206,11 @@ public class ScreenDataService(
             ? definition.ProgressLookups.ToArray()
             : [];
 
-        var projection = BuildProjection(screen.Columns, listWorkflowDefinition, progressLookups);
+        var projection = BuildProjection(
+            screen.Columns,
+            listWorkflowDefinition,
+            progressLookups,
+            screen.Condition?.Properties ?? []);
         projection.TryAdd("CurrentStep", "$CurrentStep");
         projection.TryAdd("Events", "$Events");
         if (!string.IsNullOrEmpty(screen.MatchProperty))
@@ -322,8 +336,9 @@ public class ScreenDataService(
                 ? GetDefaultRelatedUsers(definition).Select(u => (Lookup)new PropertyLookup(u.Property)).ToArray()
                 : [];
 
+            var conditionLookups = screen.Condition?.Properties ?? [];
             var lookups = screen.Columns.SelectMany(column => column.Properties).Concat(progressLookups)
-                .Concat(relatedUserLookups).Concat(groupLookups).ToArray();
+                .Concat(relatedUserLookups).Concat(groupLookups).Concat(conditionLookups).ToArray();
             var projection = definition.GetProjection(lookups.Concat(definition.StopWhen?.Properties ?? []))
                 .Where(entry => !ContextKeys.IsComputed(entry.Key)).ToDictionary();
             projection.TryAdd(ContextKeys.CurrentStep, definition.GetKey(ContextKeys.CurrentStep));
