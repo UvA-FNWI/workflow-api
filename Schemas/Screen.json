@@ -23,11 +23,7 @@
         "null",
         "string"
       ],
-      "description": "Parent workflow for dossier-scoped related tables. Omitted from the hub unless overview is true."
-    },
-    "overview": {
-      "type": "boolean",
-      "description": "When true (with relation set), list this screen on the register overview hub."
+      "description": "Parent workflow for dossier-scoped related tables. Screens with <see cref=\"P:UvA.Workflow.WorkflowModel.Screen.MatchProperty\"/>\n            are omitted from the hub; other relation screens (e.g. DPIA) also list on the overview."
     },
     "title": {
       "description": "User-facing title for overview navigation and the screen page heading.",
@@ -71,8 +67,12 @@
       ],
       "description": "Overview / dossier section id; defaults to <see cref=\"F:UvA.Workflow.WorkflowModel.SectionGroups.DefaultId\"/> when omitted."
     },
+    "overview": {
+      "type": "boolean",
+      "description": "When true, a <see cref=\"P:UvA.Workflow.WorkflowModel.Screen.Relation\"/> screen is listed on the register overview hub\n            (unified related-assessment table on dossiers is separate)."
+    },
     "condition": {
-      "description": "Optional condition that filters listed rows to matching instances. Also used to decide whether a related screen is shown on an instance.",
+      "description": "Optional condition that filters listed rows to matching instances.\n            Also used to decide whether a related screen is shown on an instance.",
       "oneOf": [
         {
           "type": "null"
