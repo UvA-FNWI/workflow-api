@@ -13,6 +13,7 @@ COPY ["UvA.Workflow.Api.Authentication/UvA.Workflow.Api.Authentication.csproj", 
 COPY ["UvA.Workflow.Notifications.Graph/UvA.Workflow.Notifications.Graph.csproj", "UvA.Workflow.Notifications.Graph/"]
 COPY ["UvA.Workflow.Persistence.Mongo/UvA.Workflow.Persistence.Mongo.csproj", "UvA.Workflow.Persistence.Mongo/"]
 COPY ["UvA.Workflow/UvA.Workflow.csproj", "UvA.Workflow/"]
+COPY ["UvA.Workflow.Pdf/UvA.Workflow.Pdf.csproj", "UvA.Workflow.Pdf/"]
 COPY ["UvA.Workflow.Tests/UvA.Workflow.Tests.csproj", "UvA.Workflow.Tests/"]
 COPY ["UvA.Workflow.SchemaGenerator/UvA.Workflow.SchemaGenerator.csproj", "UvA.Workflow.SchemaGenerator/"]
 COPY ["UvA.Workflow.Validator/UvA.Workflow.Validator.csproj", "UvA.Workflow.Validator/"]
