@@ -135,7 +135,7 @@ public partial class InstanceService(
         return context;
     }
 
-    public async Task UpdateCurrentStep(WorkflowInstance instance, CancellationToken ct)
+    public async Task UpdateCurrentStep(WorkflowInstance instance, CancellationToken ct, bool persist = true)
     {
         var workflowDefinition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
         var context = workflowDefinition.HasImportedSteps
@@ -151,7 +151,7 @@ public partial class InstanceService(
         if (instance.CurrentStep != targetStep)
         {
             instance.CurrentStep = targetStep;
-            if (!string.IsNullOrEmpty(instance.Id))
+            if (persist && !string.IsNullOrEmpty(instance.Id))
                 await workflowInstanceRepository.UpdateField(instance.Id, i => i.CurrentStep, targetStep, ct);
         }
     }

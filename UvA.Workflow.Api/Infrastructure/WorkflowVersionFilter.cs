@@ -22,7 +22,7 @@ public class WorkflowVersionFilter(ModelServiceResolver resolver, WorkflowConfig
                 action.ControllerTypeInfo.AsType() != typeof(WorkflowDraftsController)))
         {
             if (version.StartsWith(WorkflowPreviewSnapshot.Prefix, StringComparison.Ordinal))
-                await UseDraftPreview(http, version);
+                await UseDraftPreview(context, version);
             else if (http.User.Identity?.IsAuthenticated == true && !resolver.Contains(version))
                 await loader.EnsureLoadedAsync(version);
         }
@@ -30,8 +30,9 @@ public class WorkflowVersionFilter(ModelServiceResolver resolver, WorkflowConfig
         await next();
     }
 
-    private static async Task UseDraftPreview(HttpContext http, string version)
+    private static async Task UseDraftPreview(ResourceExecutingContext context, string version)
     {
+        var http = context.HttpContext;
         var services = http.RequestServices;
         if (http.User.Identity?.IsAuthenticated != true)
             throw new UnauthorizedAccessException();
@@ -40,8 +41,7 @@ public class WorkflowVersionFilter(ModelServiceResolver resolver, WorkflowConfig
         if (!services.GetRequiredService<IWebHostEnvironment>().IsDevOrTest() ||
             !cache.TryGetValue<WorkflowPreviewSnapshot>(version, out var preview) || preview is null)
             throw new WorkflowVersionLoadException(version, missing: true);
-        if (http.Request.Headers.ContainsKey(UserImpersonationConstants.HeaderName) ||
-            http.Request.Headers.ContainsKey(RoleImpersonationConstants.HeaderName))
+        if (http.Request.Headers.ContainsKey(UserImpersonationConstants.HeaderName))
             throw PreviewForbidden();
 
         var user = await services.GetRequiredService<IUserService>().GetRealUser(http.RequestAborted);
@@ -51,10 +51,22 @@ public class WorkflowVersionFilter(ModelServiceResolver resolver, WorkflowConfig
             settings.Permissions(project.Folder, user.Id) is (false, false))
             throw PreviewForbidden();
 
-        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method))
+        // Starting a role issues a token without modifying the workflow instance.
+        var startRole = HttpMethods.IsPost(http.Request.Method) &&
+                        context.ActionDescriptor is ControllerActionDescriptor action &&
+                        action.ControllerTypeInfo.AsType() == typeof(WorkflowInstancesController) &&
+                        action.MethodInfo.Name == nameof(WorkflowInstancesController.StartImpersonation);
+        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !startRole)
             throw new WorkflowAuthoringException(403, "WorkflowPreviewReadOnly", "Workflow previews are read-only.");
 
         ModelServiceResolver.UseDraftPreview(http, preview.Parser);
+        if (http.Request.Headers.TryGetValue(RoleImpersonationConstants.HeaderName, out var token))
+        {
+            var roles = services.GetRequiredService<RoleImpersonationService>();
+            var claims = await roles.ValidateToken(token.ToString());
+            if (claims is null || claims.UserName != user.UserName)
+                throw PreviewForbidden();
+        }
     }
 
     private static WorkflowAuthoringException PreviewForbidden()

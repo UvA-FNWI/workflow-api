@@ -413,8 +413,10 @@ public class WorkflowTests
                 projectPp.Properties.Single(p => p.Name == "AssessmentSecondAssessor")).WorkflowDefinition?.Name);
     }
 
-    [Fact]
-    public async Task UpdateCurrentStep_StaleStepName_RecalculatesToOpenStep()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateCurrentStep_StaleStepName_RecalculatesToOpenStep(bool persist)
     {
         var instance = new WorkflowInstanceBuilder()
             .With(workflowDefinition: "Project", currentStep: "RenamedStep")
@@ -424,13 +426,13 @@ public class WorkflowTests
             .Build();
 
         var activeSteps = _modelService.GetActiveSteps(instance);
-        await _instanceService.UpdateCurrentStep(instance, _ct);
+        await _instanceService.UpdateCurrentStep(instance, _ct, persist);
 
         Assert.Equal(["Upload"], activeSteps);
         Assert.Equal("Upload", instance.CurrentStep);
         _instanceRepoMock.Verify(
             r => r.UpdateField(instance.Id, i => i.CurrentStep, "Upload", It.IsAny<CancellationToken>()),
-            Times.Once);
+            persist ? Times.Once() : Times.Never());
     }
 
     [Fact]

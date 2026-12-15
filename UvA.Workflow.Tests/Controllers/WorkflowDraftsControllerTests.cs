@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -21,6 +22,8 @@ using Moq;
 using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Api.WorkflowAuthoring;
+using UvA.Workflow.Api.WorkflowInstances;
+using UvA.Workflow.Tests.Impersonation;
 using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowModel;
 
@@ -528,9 +531,11 @@ public class WorkflowDraftsControllerTests
         await Error(403, Invoke(HttpMethods.Post, "editor", _ => Assert.Fail("Preview performed a write.")));
         await Error(403,
             Invoke(HttpMethods.Get, "other-editor", _ => Assert.Fail("Preview leaked to another editor.")));
+        await Error(403, Invoke(HttpMethods.Get, "editor", _ => Assert.Fail("Preview allowed user impersonation."),
+            impersonatingUser: true));
         Assert.Equal(0, github.Saves);
 
-        async Task Invoke(string method, string userId, Action<ModelService> next)
+        async Task Invoke(string method, string userId, Action<ModelService> next, bool impersonatingUser = false)
         {
             using var services = new ServiceCollection()
                 .AddSingleton<IMemoryCache>(cache)
@@ -546,6 +551,8 @@ public class WorkflowDraftsControllerTests
             };
             http.Request.Method = method;
             http.Request.Headers[ModelServiceResolver.VersionHeader] = preview.Version;
+            if (impersonatingUser)
+                http.Request.Headers["X-User-Impersonation"] = "user-token";
             accessor.HttpContext = http;
             var model = resolver.Resolve().ModelService;
             Assert.Contains("Baseline", model.WorkflowDefinitions.Keys);
@@ -557,6 +564,76 @@ public class WorkflowDraftsControllerTests
                     next(model);
                     return Task.FromResult(new ResourceExecutedContext(action, []));
                 });
+        }
+    }
+
+    [Fact]
+    public async Task WorkflowPreview_RoleTokenOnlyWorksInTheIssuingPreview()
+    {
+        using var github = new GitHub { Head = BaseSha };
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var editor = Controller(github, "editor", cache: cache);
+        var input = new DraftWorkspaceInput(BaseSha, [], []);
+        var preview = await editor.PreviewWorkflow("example", Id, input, default);
+        var other = await editor.PreviewWorkflow("example", Id, input, default);
+        var user = new User { Id = "editor", UserName = "editor" };
+        var users = Mock.Of<IUserService>(u =>
+            u.GetRealUser(It.IsAny<CancellationToken>()) == Task.FromResult<User?>(user)
+            && u.GetCurrentUser(It.IsAny<CancellationToken>()) == Task.FromResult<User?>(user));
+        var accessor = new HttpContextAccessor();
+        var roles = new RoleImpersonationService(
+            Mock.Of<IConfiguration>(c => c["ImpersonationKey"] == ImpersonationTestHelpers.SigningKey), accessor,
+            users);
+        using var services = new ServiceCollection()
+            .AddSingleton<IMemoryCache>(cache)
+            .AddSingleton(Options.Create(new WorkflowAuthoringOptions
+            {
+                Enabled = true,
+                Projects = new() { ["example"] = new() { Title = "Example", Folder = Folder } },
+                Grants = new() { [Folder] = new() { EditorUserIds = [user.Id] } }
+            }))
+            .AddSingleton(Mock.Of<IWebHostEnvironment>(host => host.EnvironmentName == "Test"))
+            .AddSingleton(users)
+            .AddSingleton(roles)
+            .BuildServiceProvider();
+
+        const string start = nameof(WorkflowInstancesController.StartImpersonation);
+        const string read = nameof(WorkflowInstancesController.GetById);
+        var instance = ImpersonationTestHelpers.CreateProjectInstance();
+        var regular = roles.CreateToken(user.UserName, instance.Id, "Student").Value;
+        await Request(preview, HttpMethods.Post, start);
+        var token = roles.CreateToken(user.UserName, instance.Id, "Student").Value;
+        await Request(preview, HttpMethods.Get, read, token);
+        Assert.Equal("Student", await roles.GetImpersonatedRole(instance));
+
+        accessor.HttpContext = null;
+        Assert.Null(await roles.ValidateToken(token));
+        await Error(403, Request(other, HttpMethods.Get, read, token));
+        await Error(403, Request(preview, HttpMethods.Get, read, regular));
+        await Error(403, Request(preview, HttpMethods.Post, nameof(WorkflowInstancesController.Create), token));
+        cache.Remove(preview.Version);
+        await Assert.ThrowsAsync<WorkflowVersionLoadException>(() => Request(preview, HttpMethods.Get, read, token));
+
+        Task Request(WorkflowPreview target, string method, string actionName, string? token = null)
+        {
+            var http = new DefaultHttpContext
+            {
+                RequestServices = services,
+                User = new ClaimsPrincipal(new ClaimsIdentity("test"))
+            };
+            accessor.HttpContext = http;
+            http.Request.Method = method;
+            http.Request.Headers[ModelServiceResolver.VersionHeader] = target.Version;
+            if (token != null)
+                http.Request.Headers[RoleImpersonationConstants.HeaderName] = token;
+            var type = typeof(WorkflowInstancesController);
+            var action = new ActionContext(http, new RouteData(), new ControllerActionDescriptor
+            {
+                ControllerTypeInfo = type.GetTypeInfo(), MethodInfo = type.GetMethod(actionName)!
+            });
+            return new WorkflowVersionFilter(new ModelServiceResolver(accessor), null!).OnResourceExecutionAsync(
+                new ResourceExecutingContext(action, [], []),
+                () => Task.FromResult(new ResourceExecutedContext(action, [])));
         }
     }
 

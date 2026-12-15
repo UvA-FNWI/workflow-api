@@ -109,8 +109,9 @@ public class WorkflowInstancesController(
         if (!await rightsService.Can(instance, RoleAction.View))
             return Forbidden();
 
-        // Make sure the instance is in the right step before returning it
-        await instanceService.UpdateCurrentStep(instance, ct);
+        // A draft's steps may differ from the stored workflow. Recalculate for display only.
+        await instanceService.UpdateCurrentStep(instance, ct,
+            persist: ModelServiceResolver.GetDraftPreviewVersion(HttpContext) is null);
 
         var result = await workflowInstanceDtoFactory.Create(instance, ct, includeFieldMessages: version == null);
 

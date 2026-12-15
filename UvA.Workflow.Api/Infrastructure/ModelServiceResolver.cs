@@ -26,6 +26,10 @@ public class ModelServiceResolver(IHttpContextAccessor httpContextAccessor)
     internal static void UseDraftPreview(HttpContext context, ModelParser parser)
         => context.Items[DraftPreviewKey] = parser;
 
+    // The filter installs the parser only after checking the preview owner, grant and lifetime.
+    internal static string? GetDraftPreviewVersion(HttpContext? context)
+        => context?.Items.ContainsKey(DraftPreviewKey) == true ? context.Request.Headers[VersionHeader].First() : null;
+
     private record Entry(
         ModelParser Parser,
         string DefaultMailLayout,
