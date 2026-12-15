@@ -4,7 +4,6 @@ using UvA.Workflow.Api.Authentication;
 using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Users;
-using UvA.Workflow.Users.DataNose;
 
 namespace UvA.Workflow.Api.Users;
 
@@ -44,11 +43,11 @@ public class UsersController(
         if (user == null)
             return UserNotFound;
 
-        // Developer tooling is restricted to DataNose super admins (the SystemAdmin role). The role
-        // name arrives from DataNose via GetRolesForUser; see DataNoseDirectoryKeys.
-        var roles = await userService.GetRolesOfCurrentUser(ct);
-        var isSuperAdmin = roles.Contains(DataNoseDirectoryKeys.SuperAdminRoleName, StringComparer.OrdinalIgnoreCase);
-        return Ok(UserDto.Create(user, isSuperAdmin));
+        var canAccessGlobalAdminTools = await rightsService.Can(RoleAction.AccessGlobalAdminTools, ct);
+        return Ok(UserDto.Create(user, canAccessGlobalAdminTools) with
+        {
+            CanImpersonateUsers = await rightsService.Can(RoleAction.ImpersonateUsers, ct)
+        });
     }
 
     [HttpPost]
@@ -154,9 +153,14 @@ public class UsersController(
 
     [HttpGet("Find")]
     public async Task<ActionResult<IEnumerable<UserSearchResultDto>>> Find(string query,
-        [FromQuery] bool includeExternalUsers = true, CancellationToken ct = default)
+        [FromQuery] bool includeExternalUsers = true,
+        [FromQuery] bool? includeEmployees = null, [FromQuery] bool? includeStudents = null,
+        CancellationToken ct = default)
     {
-        var searchResults = await userService.FindUsers(query, includeExternalUsers, ct);
+        // TODO(DN-4008) Temporary restriction until we confirm who should be able to search for students and through which paths.
+        var canIncludeStudents = includeStudents == true && await rightsService.Can(RoleAction.ImpersonateRoles);
+        var scope = new UserSearchScope(includeEmployees ?? true, canIncludeStudents);
+        var searchResults = await userService.FindUsers(query, includeExternalUsers, scope, ct);
         return Ok(searchResults.Select(UserSearchResultDto.Create));
     }
 
@@ -174,9 +178,7 @@ public class UsersController(
         if (string.IsNullOrWhiteSpace(realName))
             return UserNotFound;
 
-        var realUser = await userService.GetUser(realName, ct);
-        var roles = realUser is null ? [] : await userService.GetRoles(realUser, ct);
-        if (!roles.Contains(DataNoseDirectoryKeys.SuperAdminRoleName, StringComparer.OrdinalIgnoreCase))
+        if (!await rightsService.Can(RoleAction.ImpersonateUsers, ct))
             return Forbidden();
 
         var target = await userService.GetUser(dto.UserName, ct);

@@ -72,7 +72,7 @@ public class UsersControllerTests : ControllerTestsBase
     [InlineData("Coordinator", false)]
     [InlineData("Student", false)]
     [InlineData("RandomPerson", false)]
-    public async Task Users_GetLoggedInUser_SetsIsSuperAdmin_ForSystemAdminRole(string role, bool expectedIsSuperAdmin)
+    public async Task Users_GetLoggedInUser_ReturnsGlobalAdminToolsGrant(string role, bool expectedIsSuperAdmin)
     {
         // Arrange
         var controller = BuildControllerWithRoles([role]);
@@ -205,8 +205,10 @@ public class UsersControllerTests : ControllerTestsBase
             "External User", "new@example.org", null, user.Id, _ct), Times.Once);
     }
 
-    [Fact]
-    public async Task Users_UpdateExternalUser_UpdatesEveryEditableUserReferenceInInstance()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Users_UpdateExternalUser_UpdatesEveryEditableUserReferenceInInstance(bool restrictUserSources)
     {
         var userId = ObjectId.GenerateNewId().ToString();
         var user = new User
@@ -238,6 +240,12 @@ public class UsersControllerTests : ControllerTestsBase
                 }))
             .WithEvent("Start", DateTime.UtcNow)
             .Build();
+        if (restrictUserSources)
+        {
+            Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Supervisor")).UserSources = [];
+            Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Reviewer")).UserSources = [];
+        }
+
         _userRepoMock.Setup(r => r.GetById(user.Id, _ct)).ReturnsAsync(user);
         _externalUserServiceMock
             .Setup(s => s.CreateOrUpdateExternalUser("External User", "new@example.org", null, user.Id, _ct))
@@ -549,7 +557,7 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_PreservesExternalFlag()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("external-123",
                     "External User",
@@ -559,7 +567,7 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("external", true, _ct);
+        var result = await controller.Find("external", true, ct: _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
@@ -575,7 +583,7 @@ public class UsersControllerTests : ControllerTestsBase
         var organization = Organization.Create("FNWI");
         // The organisation is now sourced upstream (the DataNose search source); the controller
         // must surface whatever the search returns without modifying it.
-        _userServiceMock.Setup(s => s.FindUsers("internal", true, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("internal", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("internal-123",
                     "Internal User",
@@ -585,7 +593,7 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("internal", true, _ct);
+        var result = await controller.Find("internal", true, ct: _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
@@ -598,7 +606,7 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_DoesNotInventOrganizationWhenSearchReturnsNone()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("external-123",
                     "External User",
@@ -608,7 +616,7 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("external", true, _ct);
+        var result = await controller.Find("external", true, ct: _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
@@ -616,22 +624,24 @@ public class UsersControllerTests : ControllerTestsBase
         Assert.True(user.IsExternal);
     }
 
-    [Fact]
-    public async Task Users_Find_DefaultsToIncludingExternalUsers()
+    [Theory]
+    [InlineData("Student")]
+    [InlineData("Impersonator")]
+    public async Task Users_Find_DefaultsToEmployeesAndExternalUsers(string role)
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", true, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([]);
-        var controller = BuildControllerWithRoles(["Student"]);
+        var controller = BuildControllerWithRoles([role]);
 
         await controller.Find("external", ct: _ct);
 
-        _userServiceMock.Verify(s => s.FindUsers("external", true, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUsers("external", true, new UserSearchScope(true, false), _ct), Times.Once);
     }
 
     [Fact]
     public async Task Users_Find_CanExcludeExternalUsers()
     {
-        _userServiceMock.Setup(s => s.FindUsers("external", false, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("external", false, new UserSearchScope(true, false), _ct))
             .ReturnsAsync([
                 new UserSearchResult("internal-123",
                     "Internal User",
@@ -640,18 +650,53 @@ public class UsersControllerTests : ControllerTestsBase
             ]);
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("external", false, _ct);
+        var result = await controller.Find("external", false, ct: _ct);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
         Assert.False(user.IsExternal);
-        _userServiceMock.Verify(s => s.FindUsers("external", false, _ct), Times.Once);
+        _userServiceMock.Verify(s => s.FindUsers("external", false, new UserSearchScope(true, false), _ct), Times.Once);
+    }
+
+    [Fact]
+    public async Task Users_Find_FallsBackToEmployeesWithoutImpersonationPermission()
+    {
+        var controller = BuildControllerWithRoles(["Student"]);
+        var scope = new UserSearchScope(IncludeEmployees: true, IncludeStudents: false);
+        _userServiceMock.Setup(s => s.FindUsers("employee", true, scope, _ct))
+            .ReturnsAsync([new UserSearchResult("employee-123", "Employee", "employee@example.org", "datanose")]);
+
+        var result = await controller.Find("employee", includeStudents: true, ct: _ct);
+
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
+        Assert.Equal("employee-123", user.UserName);
+        _userServiceMock.Verify(s => s.FindUsers("employee", true, scope, _ct), Times.Once);
+    }
+
+    [Fact]
+    public async Task Users_Find_CanSearchStudentsWithImpersonationPermission()
+    {
+        var controller = BuildControllerWithRoles(["Impersonator"]);
+        var scope = new UserSearchScope(IncludeEmployees: false, IncludeStudents: true);
+        _userServiceMock.Setup(s => s.FindUsers("student", false, scope, _ct))
+            .ReturnsAsync([new UserSearchResult("0123456", "Student", "student@example.org", "datanose")]);
+
+        var result = await controller.Find("student", includeExternalUsers: false, includeEmployees: false,
+            includeStudents: true, ct: _ct);
+
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var user = Assert.Single(Assert.IsAssignableFrom<IEnumerable<UserSearchResultDto>>(okResult.Value));
+        Assert.Equal("0123456", user.UserName);
+        _userServiceMock.Verify(s => s.FindUsers("student", false, scope, _ct), Times.Once);
     }
 
     private UsersController BuildControllerWithRoles(
         string[] roles)
     {
         MockCurrentUser(roles);
+        _userServiceMock.Setup(s => s.GetRoles(UnitTestsHelpers.AdminUser, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(roles);
         _eduIdUserServiceMock.Setup(s => s.IsInternalEmailAddress(It.IsAny<string>()))
             .Returns((string email) => IsConfiguredInternalEmail(email));
         _workflowInstanceRepoMock.Setup(r => r.GetById(InstanceId, _ct))
@@ -680,10 +725,18 @@ public class UsersControllerTests : ControllerTestsBase
                 InvitationState = UserInvitationState.Required
             });
 
+        var resolver = new ModelServiceResolver(new HttpContextAccessor());
+        var parser = UnitTestsHelpers.CreateModelParser();
+        parser.GlobalRoles.Single(role => role.Name == "SystemAdmin").Actions
+            .Add(new() { Type = RoleAction.AccessGlobalAdminTools });
+        resolver.AddOrUpdate("", parser, "", kind: VersionKind.Baseline);
+        var model = resolver.Resolve().ModelService;
+        var rightsService = new RightsService(model, _userServiceMock.Object, _workflowInstanceRepoMock.Object,
+            UnitTestsHelpers.CreateStateResolver(model, _workflowInstanceRepoMock.Object));
         return new UsersController(_userServiceMock.Object,
             _userRepoMock.Object,
             _workflowInstanceRepoMock.Object,
-            _rightsService,
+            rightsService,
             _eduIdUserServiceMock.Object,
             _externalUserServiceMock.Object,
             null!,

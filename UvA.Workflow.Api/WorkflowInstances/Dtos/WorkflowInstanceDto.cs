@@ -30,6 +30,7 @@ public record WorkflowInstanceDto(
     bool CanImpersonate,
     string[] ViewerRoles,
     InfoCardDto[] InfoCards,
+    PreviewableFormDto[] PreviewableForms,
     bool WorkflowStopped = false,
     BilingualString? StopMessage = null
 );
@@ -97,6 +98,7 @@ public record StepDto(
     UndoCandidateDto? UndoCandidate = null,
     List<SubmissionDto>? Submissions = null,
     bool IsAvailable = false,
+    bool IsActive = false,
     ImportedStepSourceDto? ImportedFrom = null,
     StepImportStatus? ImportStatus = null);
 

@@ -1909,6 +1909,16 @@
           ],
           "description": "Determines if the propertyDefinition allows external users"
         },
+        "userSources": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Sources offered by the user picker. Omit to use the directory search.",
+          "items": {
+            "$ref": "#/definitions/UserSourceDefinition"
+          }
+        },
         "inheritRole": {
           "type": [
             "boolean",
@@ -2063,6 +2073,96 @@
             "null"
           ],
           "description": "When the entity has <code>messages.fields: true</code> (default), <code>false</code> opts this field out of field threads.\n            When the entity has <code>messages.fields: false</code>, <code>true</code> opts this field in."
+        }
+      }
+    },
+    "UserSourceDefinition": {
+      "type": "object",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/DataNoseUserSource"
+        },
+        {
+          "$ref": "#/definitions/PropertyUserSource"
+        }
+      ]
+    },
+    "DataNoseUserSource": {
+      "title": "DataNoseUserSource",
+      "type": "object",
+      "description": "Searches the existing directory.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "searchOptions": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Limits the directory search to the specified user groups.",
+              "$ref": "#/definitions/DataNoseSearchOptions"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "The service to search for users.",
+          "enum": [
+            "DataNose"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Service"
+          ]
+        }
+      }
+    },
+    "DataNoseSearchOptions": {
+      "title": "DataNoseSearchOptions",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include": {
+          "type": "array",
+          "description": "User groups to include in the directory search.",
+          "items": {
+            "$ref": "#/definitions/UserSearchGroup"
+          }
+        }
+      }
+    },
+    "UserSearchGroup": {
+      "type": "string",
+      "enum": [
+        "Employees",
+        "Students"
+      ]
+    },
+    "PropertyUserSource": {
+      "title": "PropertyUserSource",
+      "type": "object",
+      "description": "Offers users stored in a workflow property.",
+      "additionalProperties": false,
+      "required": [
+        "property",
+        "type"
+      ],
+      "properties": {
+        "property": {
+          "type": "string",
+          "description": "Path to a User or [User] property."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Property"
+          ]
         }
       }
     },
