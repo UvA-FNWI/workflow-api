@@ -1,3 +1,4 @@
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.Api.Screens;
@@ -6,7 +7,8 @@ public class InstanceAuthorizationFilterService(
     RightsService rightsService,
     ModelService modelService,
     IUserService userService,
-    IWorkflowInstanceRepository workflowInstanceRepository)
+    IWorkflowInstanceRepository workflowInstanceRepository,
+    FunctionAssignmentCatalogueAccess? catalogueAccess = null)
 {
     /// <summary>
     /// Returns a MongoDB filter for instances the user can view, or null if user has global access.
@@ -33,6 +35,11 @@ public class InstanceAuthorizationFilterService(
         if (hasUnconditionalAccess)
             return null;
 
+        if (action == RoleAction.View &&
+            catalogueAccess != null &&
+            await catalogueAccess.HasRegisterViewAll(workflowDefinition, ct))
+            return null;
+
         var filters = new List<BsonDocument>();
         if (includeDirectRoles)
             filters.AddRange(await BuildInstanceRoleFilters(workflowDefinition, user, action));
@@ -52,6 +59,10 @@ public class InstanceAuthorizationFilterService(
     /// </summary>
     public async Task<bool> CanAccessWorkflowOverview(string workflowDefinition, CancellationToken ct)
     {
+        if (catalogueAccess != null &&
+            await catalogueAccess.HasRegisterNavigationForDefinition(workflowDefinition, ct))
+            return true;
+
         var authorizationFilter = await BuildAuthorizationFilter(workflowDefinition, RoleAction.View, ct,
             includeDirectRoles: false);
 

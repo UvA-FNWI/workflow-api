@@ -50,6 +50,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<IFunctionAssignmentStepCompletion, FunctionAssignmentStepCompletion>();
         services.AddScoped<FunctionAssignmentUserDirectory>();
         services.AddScoped<FunctionAssignmentStaffResolver>();
+        services.AddScoped<FunctionAssignmentCatalogueAccess>();
 
         services.AddScoped<IAnswerService, AnswerService>();
         services.AddScoped<DummyAnswerGenerator>();

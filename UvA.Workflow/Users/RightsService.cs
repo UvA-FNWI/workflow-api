@@ -23,8 +23,16 @@ public class RightsService(
     IUserService userService,
     IWorkflowInstanceRepository workflowInstanceRepository,
     WorkflowStateResolver stateResolver,
-    IImpersonationContextService? impersonationContextService = null)
+    IImpersonationContextService? impersonationContextService = null,
+    FunctionAssignmentCatalogueAccess? catalogueAccess = null,
+    FunctionAssignmentStaffResolver? staffResolver = null)
 {
+    private static readonly HashSet<string> InvolvedStaffFunctions =
+        new(FunctionAssignmentNames.DepartmentMappedFunctions.Where(function => !string.Equals(function,
+                FunctionAssignmentNames.IM,
+                StringComparison.OrdinalIgnoreCase)),
+            StringComparer.OrdinalIgnoreCase);
+
     private static readonly HashSet<RoleAction> AllowedByDefaultWhenStopped =
     [
         RoleAction.View,
@@ -36,6 +44,20 @@ public class RightsService(
         RoleAction.ViewMessages,
         RoleAction.ViewAdminTools,
         RoleAction.ImpersonateRoles
+    ];
+
+    private static readonly HashSet<RoleAction> CatalogueViewOnlyActions =
+    [
+        RoleAction.View,
+        RoleAction.ViewHidden,
+        RoleAction.ViewUsers,
+        RoleAction.ViewStates,
+        RoleAction.ViewResults,
+        RoleAction.ViewCorrespondence,
+        RoleAction.ViewMessages,
+        RoleAction.ViewHistory,
+        RoleAction.ExportInstancePdf,
+        RoleAction.Preview
     ];
 
     private readonly IImpersonationContextService _impersonationContextService =
@@ -135,9 +157,16 @@ public class RightsService(
 
         var globalUserRoles = await GetGlobalUserRoles();
         var instanceRoles = await GetInstanceRoles(instance, ct);
+        var viewerRoles = globalUserRoles
+            .Concat(instanceRoles.Where(r => r != null).Select(r => r!.Name));
 
-        return globalUserRoles
-            .Concat(instanceRoles.Where(r => r != null).Select(r => r!.Name))
+        if (catalogueAccess != null)
+        {
+            var catalogueRoles = await catalogueAccess.GetRegisterViewAllRoleNames(ct);
+            viewerRoles = viewerRoles.Concat(catalogueRoles);
+        }
+
+        return viewerRoles
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -151,7 +180,7 @@ public class RightsService(
 
         var inheritedProperties = await GetInheritedRoles(definition, instance, ct);
 
-        return definition.Properties
+        var roles = definition.Properties
             .Where(p => p.DataType == DataType.User)
             .Select(p => new RoleValue(p.Name, instance.GetProperty(p.Name)))
             .Concat(inheritedProperties)
@@ -165,7 +194,43 @@ public class RightsService(
             })
             .Select(p => definition.Roles.GetOrDefault(p.Name))
             .Where(p => p != null)
+            .ToList();
+
+        if (staffResolver != null)
+        {
+            var context = await stateResolver.Resolve(instance, ct);
+            roles.AddRange(await GetInvolvedStaffRolesFromAssignments(definition, context, user, ct));
+        }
+
+        return roles
+            .DistinctBy(role => role!.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    /// <summary>
+    /// Matches involved-staff paths (OrgUnit.ISO, Institution.PO, …) using active function assignments,
+    /// same source as the Staff info card in the API DTO.
+    /// </summary>
+    private async Task<IEnumerable<Role?>> GetInvolvedStaffRolesFromAssignments(
+        WorkflowDefinition definition,
+        ObjectContext context,
+        User user,
+        CancellationToken ct)
+    {
+        var roles = new List<Role?>();
+        foreach (var reference in definition.Properties.OfType<ReferencePropertyDefinition>())
+        {
+            foreach (var function in reference.InheritedRoles.Where(InvolvedStaffFunctions.Contains))
+            {
+                var path = $"{reference.Name}.{function}";
+                var holders = await staffResolver!.ResolveAsync(path, context, ct);
+                if (holders.Any(holder =>
+                        string.Equals(holder.Id, user.Id, StringComparison.OrdinalIgnoreCase)))
+                    roles.Add(definition.Roles.GetOrDefault(function));
+            }
+        }
+
+        return roles;
     }
 
     private sealed record RoleValue(string Name, BsonValue? Value);
@@ -253,25 +318,62 @@ public class RightsService(
     private Domain_Action[] GetAllowedActions(WorkflowInstance instance, ObjectContext context,
         IEnumerable<Role?> roles,
         params RoleAction[] actions)
+        => GetAllowedActions(instance, context, roles, actions, null, null);
+
+    private Domain_Action[] GetAllowedActions(WorkflowInstance instance, ObjectContext context,
+        IEnumerable<Role?> roles, RoleAction[] actions,
+        HashSet<string>? instanceRoleNames, HashSet<string>? catalogueIsoPoRoleNames)
         => GetAllowedActions(instance, context,
-            modelService.GetActiveSteps(instance, context), roles, actions);
+            modelService.GetActiveSteps(instance, context), roles, actions, instanceRoleNames, catalogueIsoPoRoleNames);
 
     private Domain_Action[] GetAllowedActions(WorkflowInstance instance, ObjectContext context,
         string[] activeSteps, IEnumerable<Role?> roles, params RoleAction[] actions)
+        => GetAllowedActions(instance, context, activeSteps, roles, actions, null, null);
+
+    private Domain_Action[] GetAllowedActions(WorkflowInstance instance, ObjectContext context,
+        string[] activeSteps, IEnumerable<Role?> roles, RoleAction[] actions,
+        HashSet<string>? instanceRoleNames, HashSet<string>? catalogueIsoPoRoleNames)
     {
         return roles
             .Where(r => r != null)
-            .SelectMany(r => r!.Actions
-                .Where(a => actions.Contains(a.Type)
-                            && (!context.WorkflowStopped || a.AllowWhenStopped ||
-                                AllowedByDefaultWhenStopped.Contains(a.Type))
-                            && (a.Condition == null || a.Condition.IsMet(context))
-                            && (a.Steps.Length == 0 || modelService
-                                .GetAvailableStepsForAction(instance, a, activeSteps, context).Length > 0)
-                            && (a.WorkflowDefinition == null || a.WorkflowDefinition == instance.WorkflowDefinition)
-                ))
+            .SelectMany(r => FilterRoleActions(
+                r!,
+                actions,
+                context,
+                instance,
+                activeSteps,
+                instanceRoleNames,
+                catalogueIsoPoRoleNames))
             .Distinct()
             .ToArray();
+    }
+
+    private IEnumerable<Domain_Action> FilterRoleActions(
+        Role role,
+        RoleAction[] actions,
+        ObjectContext context,
+        WorkflowInstance instance,
+        string[] activeSteps,
+        HashSet<string>? instanceRoleNames,
+        HashSet<string>? catalogueIsoPoRoleNames)
+    {
+        var roleActions = role.Actions.Where(a => actions.Contains(a.Type)
+                                                  && (!context.WorkflowStopped || a.AllowWhenStopped ||
+                                                      AllowedByDefaultWhenStopped.Contains(a.Type))
+                                                  && (a.Condition == null || a.Condition.IsMet(context))
+                                                  && (a.Steps.Length == 0 || modelService
+                                                      .GetAvailableStepsForAction(instance, a, activeSteps, context)
+                                                      .Length > 0)
+                                                  && (a.WorkflowDefinition == null ||
+                                                      a.WorkflowDefinition == instance.WorkflowDefinition));
+
+        if (instanceRoleNames == null || catalogueIsoPoRoleNames == null ||
+            !FunctionAssignmentCatalogueAccess.RegisterViewAllFunctions.Contains(role.Name) ||
+            instanceRoleNames.Contains(role.Name) ||
+            !catalogueIsoPoRoleNames.Contains(role.Name))
+            return roleActions;
+
+        return roleActions.Where(action => CatalogueViewOnlyActions.Contains(action.Type));
     }
 
     public async Task<Domain_Action[]> GetAllowedActionsForStep(
@@ -281,14 +383,32 @@ public class RightsService(
     {
         var context = await stateResolver.Resolve(instance, CancellationToken.None);
         var roles = await GetRequestContextRoles(instance, context);
-        return GetAllowedActions(instance, context, [stepName], roles, actions);
+        var instanceRoleNames = (await GetInstanceRoles(instance)).Select(role => role!.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? catalogueIsoPo = catalogueAccess != null
+            ? await catalogueAccess.GetRegisterViewAllRoleNames()
+            : null;
+        var roleActions = GetAllowedActions(instance, context, [stepName], roles, actions, instanceRoleNames,
+            catalogueIsoPo);
+        return GetAllowedActions(instance, context, roleActions);
     }
 
     private async Task<Role?[]> GetRealUserRoles(WorkflowInstance instance)
-        => (await GetGlobalUserRoles())
-            .Select(role => modelService.WorkflowDefinitions[instance.WorkflowDefinition].Roles.GetOrDefault(role))
+    {
+        var definition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        var roles = (await GetGlobalUserRoles())
+            .Select(role => definition.Roles.GetOrDefault(role))
             .Concat(await GetInstanceRoles(instance))
-            .ToArray();
+            .ToList();
+
+        if (catalogueAccess != null)
+        {
+            foreach (var function in await catalogueAccess.GetRegisterViewAllRoleNames())
+                roles.Add(definition.Roles.GetOrDefault(function));
+        }
+
+        return roles.ToArray();
+    }
 
     private async Task<Role?[]> GetRequestContextRoles(WorkflowInstance instance, ObjectContext context)
     {
@@ -391,7 +511,12 @@ public class RightsService(
             RightsEvaluationMode.RealUser => await GetRealUserRoles(instance),
             _ => await GetRequestContextRoles(instance, context)
         };
-        var roleActions = GetAllowedActions(instance, context, roles, actions);
+        var instanceRoleNames = (await GetInstanceRoles(instance)).Select(role => role!.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? catalogueIsoPo = null;
+        if (catalogueAccess != null)
+            catalogueIsoPo = await catalogueAccess.GetRegisterViewAllRoleNames();
+        var roleActions = GetAllowedActions(instance, context, roles, actions, instanceRoleNames, catalogueIsoPo);
         return GetAllowedActions(instance, context, roleActions);
     }
 
