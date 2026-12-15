@@ -92,6 +92,10 @@ public class ScreenConditionFilterTests
 
     static string ResolveSecurityConfigPath()
     {
+        var fixturePath = Path.Combine(UnitTestsHelpers.FixturesPath, "ScreenConditionFilters");
+        if (Directory.Exists(fixturePath))
+            return fixturePath;
+
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
             foreach (var relative in new[]

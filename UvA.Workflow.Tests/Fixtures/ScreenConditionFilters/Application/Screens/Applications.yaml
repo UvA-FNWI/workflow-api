@@ -1,0 +1,16 @@
+name: Applications
+workflowDefinition: Application
+group: general
+index: 1
+title:
+  en: Subjects
+  nl: Onderwerpen
+condition:
+  not: true
+  name: VendorServiceSubject
+columns:
+  - property: Name
+    link: true
+    default: No name
+  - property: Type
+    filterType: Pick

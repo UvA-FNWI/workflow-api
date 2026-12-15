@@ -1,0 +1,16 @@
+name: Vendors
+group: general
+workflowDefinition: Application
+index: 5
+title:
+  en: Vendor services
+  nl: Leveranciersdiensten
+condition: VendorServiceSubject
+defaults:
+  Type: VendorService
+columns:
+  - property: Name
+    link: true
+    default: No name
+  - currentStep: true
+    default: Draft

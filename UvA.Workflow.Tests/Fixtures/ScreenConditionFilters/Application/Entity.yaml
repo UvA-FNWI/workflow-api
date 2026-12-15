@@ -1,0 +1,15 @@
+name: Application
+title:
+  en: Application
+  nl: Application
+titlePlural:
+  en: Applications
+  nl: Applications
+isAlwaysVisible: true
+properties:
+  - name: Name
+    type: String!
+  - name: Type
+    type: String!
+steps:
+  - Spine
