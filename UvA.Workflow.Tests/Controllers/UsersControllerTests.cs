@@ -694,11 +694,11 @@ public class UsersControllerTests : ControllerTestsBase
     [Fact]
     public async Task Users_Find_ReturnsServiceUnavailableWhenDirectoryIsDown()
     {
-        _userServiceMock.Setup(s => s.FindUsers("emp", true, _ct))
+        _userServiceMock.Setup(s => s.FindUsers("emp", true, new UserSearchScope(true, false), _ct))
             .ThrowsAsync(new DirectoryUnavailableException());
         var controller = BuildControllerWithRoles(["Student"]);
 
-        var result = await controller.Find("emp", true, _ct);
+        var result = await controller.Find("emp", true, ct: _ct);
 
         var objectResult = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);

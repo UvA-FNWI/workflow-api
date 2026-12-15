@@ -15,8 +15,12 @@ public class EntraUserSearchSource : IUserSearchSource
         _logger = logger ?? NullLogger<EntraUserSearchSource>.Instance;
     }
 
-    public async Task<IEnumerable<UserSearchResult>> FindUsers(string query, CancellationToken ct = default)
+    public async Task<IEnumerable<UserSearchResult>> FindUsers(string query, UserSearchScope? scope = null,
+        CancellationToken ct = default)
     {
+        if (scope is { IncludeEmployees: false })
+            return [];
+
         if (string.IsNullOrWhiteSpace(query))
             return [];
 

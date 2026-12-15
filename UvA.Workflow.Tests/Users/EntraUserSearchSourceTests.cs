@@ -16,7 +16,7 @@ public class EntraUserSearchSourceTests
             ]);
         var source = new EntraUserSearchSource(graph.Object);
 
-        var result = Assert.Single(await source.FindUsers("emp", CancellationToken.None));
+        var result = Assert.Single(await source.FindUsers("emp", ct: CancellationToken.None));
 
         Assert.Equal("emp1", result.UserName);
         Assert.Equal("emp1@uva.nl", result.Email);
@@ -34,7 +34,7 @@ public class EntraUserSearchSourceTests
             ]);
         var source = new EntraUserSearchSource(graph.Object);
 
-        var result = Assert.Single(await source.FindUsers("Emp", CancellationToken.None));
+        var result = Assert.Single(await source.FindUsers("Emp", ct: CancellationToken.None));
 
         Assert.Equal("Emp1", result.UserName);
     }
@@ -53,7 +53,7 @@ public class EntraUserSearchSourceTests
             ]);
         var source = new EntraUserSearchSource(graph.Object);
 
-        Assert.Empty(await source.FindUsers("one", CancellationToken.None));
+        Assert.Empty(await source.FindUsers("one", ct: CancellationToken.None));
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class EntraUserSearchSourceTests
             ]);
         var source = new EntraUserSearchSource(graph.Object);
 
-        var result = Assert.Single(await source.FindUsers("emp", CancellationToken.None));
+        var result = Assert.Single(await source.FindUsers("emp", ct: CancellationToken.None));
 
         Assert.Equal("other1", result.UserName);
     }
@@ -83,7 +83,7 @@ public class EntraUserSearchSourceTests
             ]);
         var source = new EntraUserSearchSource(graph.Object);
 
-        var result = Assert.Single(await source.FindUsers("emp", CancellationToken.None));
+        var result = Assert.Single(await source.FindUsers("emp", ct: CancellationToken.None));
 
         Assert.Equal("FNWI | Dir&Dnst/FNW", result.Organization?.Name);
     }
@@ -94,7 +94,7 @@ public class EntraUserSearchSourceTests
         var graph = new Mock<IEntraGraphService>();
         var source = new EntraUserSearchSource(graph.Object);
 
-        Assert.Empty(await source.FindUsers("  ", CancellationToken.None));
+        Assert.Empty(await source.FindUsers("  ", ct: CancellationToken.None));
         graph.Verify(g => g.SearchUsersAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
