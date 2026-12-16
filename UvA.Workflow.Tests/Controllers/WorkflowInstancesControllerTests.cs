@@ -10,7 +10,11 @@ using UvA.Workflow.Notifications;
 using UvA.Workflow.Persistence;
 using UvA.Workflow.Tests.Builders;
 using UvA.Workflow.Tests.Controllers.Helpers;
+using UvA.Workflow.Tests.Helpers;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
+using UvA.Workflow.WorkflowModel.Conditions;
+using DomainAction = UvA.Workflow.WorkflowModel.Action;
 
 namespace UvA.Workflow.Tests.Controllers;
 
@@ -46,6 +50,69 @@ public class WorkflowInstancesControllerTests : ControllerTestsBase
         => _mailLogRepositoryMock
             .Setup(r => r.GetByInstance(instanceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(entries.ToList());
+
+    private ActionExecutionService CreateActionExecutionService()
+        => new(_effectService, _jobService, _instanceService, _modelService);
+
+    [Fact]
+    public async Task Cancel_Unauthenticated_ReturnsUnauthorized()
+    {
+        var result = await CreateController().Cancel("instance", CreateActionExecutionService(), _ct);
+
+        Assert.IsType<UnauthorizedResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Cancel_MissingInstance_ReturnsNotFound()
+    {
+        MockCurrentUser("Api");
+
+        var result = await CreateController().Cancel("instance", CreateActionExecutionService(), _ct);
+
+        Assert.Equal(404, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+    }
+
+    [Fact]
+    public async Task Cancel_WithoutPermission_ReturnsForbidden()
+    {
+        var instance = new WorkflowInstanceBuilder().With("Project", "Subject").Build();
+        MockCurrentUser("Student");
+        MockInstance(instance);
+
+        var result = await CreateController().Cancel(instance.Id, CreateActionExecutionService(), _ct);
+
+        Assert.Equal(403, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        _eventRepoMock.Verify(r => r.AddOrUpdateEvent(instance, It.IsAny<InstanceEvent>(), It.IsAny<User>(),
+            It.IsAny<CancellationToken>(), It.IsAny<string?>(), It.IsAny<OperationMetadata?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Cancel_AllowedActionRecordsEventAndRunsEffects()
+    {
+        var instance = new WorkflowInstanceBuilder().With("Project", "Subject").Build();
+        MockImpersonation("Api");
+        MockInstance(instance);
+        MockEmptyRelatedInstanceLookups();
+        var definition = _modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        var action = new DomainAction
+        {
+            Type = RoleAction.Execute,
+            Name = "Cancel",
+            OnAction = [new Effect { Event = "CancellationNotified" }]
+        };
+        definition.GlobalActions.Add(action);
+        definition.Roles.Single(role => role.Name == "Api").Actions.Add(action);
+        definition.StopWhen = new Condition { Event = "Cancel" };
+
+        var result = await CreateController().Cancel(instance.Id, CreateActionExecutionService(), _ct);
+
+        Assert.IsType<EffectResult>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.NotNull(instance.Events["Cancel"].Date);
+        Assert.NotNull(instance.Events["CancellationNotified"].Date);
+        Assert.True(_modelService.IsWorkflowStopped(instance));
+        _eventRepoMock.Verify(r => r.AddOrUpdateEvent(instance, It.Is<InstanceEvent>(e => e.Id == "Cancel"),
+            UnitTestsHelpers.AdminUser, _ct, It.IsAny<string?>(), It.IsAny<OperationMetadata?>()), Times.Once);
+    }
 
     [Fact]
     public async Task HistoricalImportingInstance_ReturnsExplicitUnsupportedError()

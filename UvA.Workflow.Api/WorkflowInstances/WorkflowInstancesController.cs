@@ -117,6 +117,32 @@ public class WorkflowInstancesController(
         return Ok(result);
     }
 
+    [Authorize(AuthenticationSchemes = WorkflowAuthenticationDefaults.AnyScheme)]
+    [HttpPost("{id}/Cancel")]
+    public async Task<ActionResult<EffectResult>> Cancel(string id,
+        [FromServices] ActionExecutionService actionExecutionService, CancellationToken ct)
+    {
+        var currentUser = await userService.GetCurrentUser(ct);
+        if (currentUser == null)
+            return Unauthorized();
+
+        var realUser = await userService.GetRealUser(ct);
+        if (realUser == null)
+            return Unauthorized();
+
+        var instance = await repository.GetById(id, ct);
+        if (instance == null)
+            return WorkflowInstanceNotFound;
+
+        var actions = await rightsService.GetAllowedActions(instance, RoleAction.Execute);
+        var action = actions.FirstOrDefault(a => a.Name == "Cancel");
+        if (action == null)
+            return Forbidden();
+
+        var result = await actionExecutionService.Execute(instance, action, realUser, null, ct);
+        return Ok(result);
+    }
+
     [HttpPost("{id}/Undo")]
     public async Task<ActionResult<WorkflowInstanceDto>> Undo(
         string id, [FromBody] UndoRequest input, CancellationToken ct)
