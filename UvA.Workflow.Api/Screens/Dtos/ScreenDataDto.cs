@@ -72,6 +72,9 @@ public record ScreenColumnDto(
         if (column.Type == ColumnType.CurrentStep)
             return DataType.Object;
 
+        if (column.Type == ColumnType.WorkflowType)
+            return DataType.LocalString;
+
         // Event columns are DateTime
         if (column.Property != null && column.Property.EndsWith("Event"))
             return DataType.DateTime;
