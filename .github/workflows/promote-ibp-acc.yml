@@ -1,0 +1,22 @@
+name: Promote IBP to acc
+
+on:
+  workflow_dispatch:
+    inputs:
+      chart_version:
+        description: Helm chart version from the tst build (e.g. 1.0.20261216140157)
+        required: true
+        type: string
+
+jobs:
+  promote:
+    runs-on: self-hosted
+    steps:
+      - name: Bump acc gitops
+        env:
+          UPDATER_SECRET: ${{ secrets.UPDATER_SECRET_DN }}
+          VERSION: ${{ inputs.chart_version }}
+        run: |
+          set -euxo pipefail
+          curl --fail --no-progress-meter \
+            "https://api-v2-tst.datanose.nl/gitops-updater?name=ibp-api-acc&secret=${UPDATER_SECRET}&version=${VERSION}"

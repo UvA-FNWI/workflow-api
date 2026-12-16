@@ -6,7 +6,13 @@ on:
   workflow_dispatch: {}
 
 jobs:
+  validate:
+    if: github.ref == 'refs/heads/sidetrack/ibp'
+    uses: ./.github/workflows/sidetrack-validate.yml
+
   build:
+    needs: validate
+    if: always() && (needs.validate.result == 'success' || needs.validate.result == 'skipped')
     runs-on: self-hosted
 
     steps:
@@ -34,8 +40,10 @@ jobs:
           VERSION=$(date "+1.0.%Y%m%d%H%M%S")
           helm package --version "${VERSION}" --app-version "${VERSION}" Deployment/workflow-api
           helm push "workflow-api-${VERSION}.tgz" oci://datanosecr.azurecr.io/helm
+          echo "Helm chart version: ${VERSION}"
           if [[ "${GITHUB_REF}" == "refs/heads/sidetrack/ibp" ]]; then
             curl --fail --no-progress-meter "https://api-v2-tst.datanose.nl/gitops-updater?name=ibp-api-tst&secret=${UPDATER_SECRET}&version=${VERSION}"
+            echo "To promote acc, run workflow Promote IBP to acc with chart_version=${VERSION}"
           else
             curl --fail --no-progress-meter "https://api-v2-tst.datanose.nl/gitops-updater?name=workflow-api-tst&secret=${UPDATER_SECRET}&version=${VERSION}"
             curl --fail --no-progress-meter "https://api-v2-tst.datanose.nl/gitops-updater?name=workflow-api-acc&secret=${UPDATER_SECRET}&version=${VERSION}"
