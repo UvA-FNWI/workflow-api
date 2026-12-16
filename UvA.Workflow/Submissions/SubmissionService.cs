@@ -114,8 +114,26 @@ public class SubmissionService(
         if (functionAssignmentPolicy != null &&
             FunctionAssignmentNames.IsFunctionAssignment(instance.WorkflowDefinition))
         {
+            var hadActiveBeforeSubmit = previous?.IsActive ?? false;
+            instance.Properties.TryGetValue(FunctionAssignmentNames.Status, out var statusBeforePreview);
             instance.Properties[FunctionAssignmentNames.Status] = FunctionAssignmentNames.Active;
-            await functionAssignmentPolicy.ValidateAsync(instance, requireCompleteScope: true, ct);
+            try
+            {
+                await functionAssignmentPolicy.ValidateAsync(instance, requireCompleteScope: true, ct);
+            }
+            catch (InvalidWorkflowStateException ex) when (ex.Code is "DuplicateAssignment"
+                                                               or "DuplicateAssignmentReactivate")
+            {
+                if (statusBeforePreview != null)
+                    instance.Properties[FunctionAssignmentNames.Status] = statusBeforePreview;
+                else
+                    instance.Properties.Remove(FunctionAssignmentNames.Status);
+
+                if (!hadActiveBeforeSubmit)
+                    await instanceService.UnsetValue(instance, null, FunctionAssignmentNames.Status, ct);
+                throw;
+            }
+
             await instanceService.SaveValue(instance, null, FunctionAssignmentNames.Status, ct);
         }
 

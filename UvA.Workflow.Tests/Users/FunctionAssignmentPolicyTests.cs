@@ -45,6 +45,29 @@ public class FunctionAssignmentPolicyTests
     }
 
     [Fact]
+    public async Task PrepareStandingStep_SkipsActive_WhenDuplicateActiveGrantExists()
+    {
+        var policy = CreatePolicy(out var store, out _);
+        store.Setup(s => s.GetForPerson("alice", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new FunctionAssignmentRecord("fa-existing", "alice", "id", null, "ISO", "uva", "dept-1",
+                    FunctionAssignmentNames.Active)
+            ]);
+
+        var instance = Assignment("ISO", status: "", orgUnit: "dept-1", institution: "uva", id: "fa-new");
+
+        await policy.PrepareStandingStepAsync(instance, CancellationToken.None);
+
+        store.Verify(s => s.SetAssignmentProperty(
+            It.IsAny<WorkflowInstance>(),
+            FunctionAssignmentNames.Status,
+            FunctionAssignmentNames.Active,
+            It.IsAny<CancellationToken>()), Times.Never);
+        Assert.False(instance.Properties.ContainsKey(FunctionAssignmentNames.Status));
+    }
+
+    [Fact]
     public async Task Validate_AllowsIncrementalFill_WhenFunctionSetAndScopeIncomplete()
     {
         var policy = CreatePolicy(out _, out _);

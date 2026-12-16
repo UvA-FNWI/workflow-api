@@ -76,6 +76,23 @@ public class FunctionAssignmentPolicy(IFunctionAssignmentStore store, IUserServi
         if (!record.HasCompleteScope)
             return;
 
+        instance.Properties[FunctionAssignmentNames.Status] = FunctionAssignmentNames.Active;
+        try
+        {
+            await ValidateAsync(instance, requireCompleteScope: true, ct);
+        }
+        catch (InvalidWorkflowStateException ex) when (ex.Code is "DuplicateAssignment"
+                                                           or "DuplicateAssignmentReactivate")
+        {
+            instance.Properties.Remove(FunctionAssignmentNames.Status);
+            return;
+        }
+        catch
+        {
+            instance.Properties.Remove(FunctionAssignmentNames.Status);
+            throw;
+        }
+
         await store.SetAssignmentProperty(instance, FunctionAssignmentNames.Status,
             FunctionAssignmentNames.Active, ct);
     }
