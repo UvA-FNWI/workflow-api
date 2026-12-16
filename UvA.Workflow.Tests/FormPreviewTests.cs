@@ -2,6 +2,7 @@ using System.Text.Json;
 using MongoDB.Bson;
 using Moq;
 using MongoDB.Driver;
+using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Tools;
 using UvA.Workflow.Assessments;
 using UvA.Workflow.Submissions;
@@ -37,13 +38,18 @@ public class FormPreviewTests
     }
 
     [Theory]
-    [InlineData("Bekijk beoordelingscriteria", "Bekijk beoordelingscriteria")]
-    [InlineData("Bekijk formulier", null)]
-    [InlineData(null, null)]
-    public async Task PreviewOptionsUseALabelWhenMatchingGrantsAgree(string? secondLabel, string? expectedLabel)
+    [InlineData("Bekijk beoordelingscriteria", "Bekijk beoordelingscriteria", false)]
+    [InlineData("Bekijk beoordelingscriteria", "Bekijk beoordelingscriteria", true)]
+    [InlineData("Bekijk formulier", null, false)]
+    [InlineData(null, null, false)]
+    public async Task PreviewOptionsUseALabelWhenMatchingGrantsAgree(string? secondLabel, string? expectedLabel,
+        bool dutchOnly)
     {
         var (_, instance, model) = Create();
         var definition = model.WorkflowDefinitions["Project"];
+        if (dutchOnly)
+            definition.Languages = ["nl"];
+        definition.Forms.Single(form => form.Name == "Review").Title = new("Review form", "Beoordelingsformulier");
         definition.GlobalActions.Single().Label = new("View assessment criteria", "Bekijk beoordelingscriteria");
         var secondGrant = new UvA.Workflow.WorkflowModel.Action
         {
@@ -58,7 +64,34 @@ public class FormPreviewTests
         var dto = await factory.Create(instance, default);
 
         var preview = Assert.Single(dto.PreviewableForms);
+        Assert.Equal(dutchOnly ? "Beoordelingsformulier" : "Review form", preview.Title.En);
+        Assert.Equal("Beoordelingsformulier", preview.Title.Nl);
+        Assert.Equal(expectedLabel == null || dutchOnly ? expectedLabel : "View assessment criteria",
+            preview.Label?.En);
         Assert.Equal(expectedLabel, preview.Label?.Nl);
+    }
+
+    [Theory]
+    [InlineData("nl", "Voorsteltitel", "Voorsteltitel")]
+    [InlineData("en", "Proposal title", "Proposal title")]
+    [InlineData(null, "Proposal title", "Voorsteltitel")]
+    public async Task PreviewFormUsesWorkflowLanguages(string? language, string expectedEn, string expectedNl)
+    {
+        var (service, instance, model) = Create();
+        var definition = model.WorkflowDefinitions[instance.WorkflowDefinition];
+        definition.Languages = language == null ? null : [language];
+        var title = definition.Properties.Single(property => property.Name == "Title");
+        title.Text = new("Proposal title", "Voorsteltitel");
+        title.Description = new("English-only help", "");
+
+        var dto = FormPreviewDto.Create(await service.Evaluate(instance, "Review", Values("{}"), default));
+
+        var question = Assert.Single(Assert.Single(dto.Form.Pages).Elements,
+            element => element.Question?.Name == title.Name).Question!;
+        Assert.Equal(expectedEn, question.Text.En);
+        Assert.Equal(expectedNl, question.Text.Nl);
+        Assert.Equal("English-only help", question.Description?.En);
+        Assert.Equal("English-only help", question.Description?.Nl);
     }
 
     [Theory]
@@ -89,7 +122,7 @@ public class FormPreviewTests
 
         var result = await service.Evaluate(instance, "Review", Values(input), default);
         var json = JsonSerializer.SerializeToElement(
-            UvA.Workflow.Api.Submissions.Dtos.FormPreviewDto.Create(result),
+            FormPreviewDto.Create(result),
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var page = json.GetProperty("pageResults")[0];
 
