@@ -246,7 +246,7 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
                 .Where(step => Ancestors(step).All(ancestor => ancestor.Condition.IsMet(context)))
                 .SelectMany(Ancestors).ToHashSet();
             foreach (var stepHistory in _histories.Values.Where(stepHistory => reachedSteps.Contains(stepHistory.Step)))
-                stepHistory.StartVersionWhenReached();
+                stepHistory.StartVersionIfNeeded();
         }
 
         /// <summary>
@@ -278,10 +278,9 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
             => new(Current, _versions.AsEnumerable().Reverse().Skip(1).ToList());
 
         /// <summary>
-        /// Starts a version only after progression reaches this step. First reach starts v1; frozen work starts its successor.
-        /// An unfinished or completed version stays current until a rejection/reset freezes it.
+        /// Starts the first version or a replacement for a frozen version.
         /// </summary>
-        public void StartVersionWhenReached()
+        public void StartVersionIfNeeded()
         {
             if (_versions.Count == 0 || _versions[^1].FrozenAt != null)
                 _versions.Add(new StepVersion { VersionNumber = _versions.Count + 1 });
@@ -289,10 +288,13 @@ public class StepVersionService(ModelService modelService) : IStepVersionService
 
         /// <summary>
         /// Remembers a submission in the open attempt and replaces the form's visible submission immediately.
-        /// Unreached or frozen steps cannot accept work into an attempt that has not started yet.
+        /// A recorded alongside submission can predate the availability inferred by today's rules.
         /// </summary>
         public void RecordSubmission(Form form, Step formStep, InstanceEventLogEntry log)
         {
+            if (Current is not { FrozenAt: null } && Ancestors(formStep).Any(step => step.IsAlongside))
+                StartVersionIfNeeded();
+
             if (Current is not { FrozenAt: null } current)
                 return;
 
