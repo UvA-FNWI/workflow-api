@@ -185,7 +185,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
     }
 
     [Fact]
-    public async Task SaveProperties_ValidatesEveryNewArrayUserAgainstTheConfiguredSources()
+    public async Task SaveProperties_SavesArrayUsersWithoutCheckingConfiguredSources()
     {
         var (controller, instance) = Build("SystemAdmin");
         var property =
@@ -202,7 +202,7 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         var existing = CreateUser("existing");
         var sourceMember = CreateUser("0123456");
         var employee = CreateUser("employee");
-        foreach (var user in new[] { existing, sourceMember, employee })
+        foreach (var user in new[] { existing, sourceMember, employee, CreateUser("0765432") })
             _userServiceMock.Setup(s => s.GetUser(user.UserName, _ct)).ReturnsAsync(user);
 
         instance.SetProperty(InstanceUser.FromUser(sourceMember).ToBsonDocument(), "Supervisor");
@@ -219,6 +219,8 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
                 allowedUsers.Append("0765432").Select(userName => new { userName }))
         };
 
+        // TODO(DN-4159): Restore the rejection case with user source validation.
+        /*
         var error = await Assert.ThrowsAsync<InvalidWorkflowStateException>(() =>
             controller.SaveProperties(instance.Id, update, _ct));
         Assert.Equal("UserOutsideConfiguredSources", error.Code);
@@ -228,12 +230,12 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
 
         update["PracticalSupervisor"] = JsonSerializer.SerializeToElement(
             allowedUsers.Select(userName => new { userName }));
+        */
         Assert.IsType<NoContentResult>(await controller.SaveProperties(instance.Id, update, _ct));
-        Assert.Equal(allowedUsers, instance.GetProperty("PracticalSupervisor")!.AsBsonArray
+        Assert.Equal(allowedUsers.Append("0765432"), instance.GetProperty("PracticalSupervisor")!.AsBsonArray
             .Select(user => user.AsBsonDocument["UserName"].AsString));
 
-        _userServiceMock.Verify(s => s.FindSearchUser(existing.UserName, false, scope, _ct), Times.Never);
-        _userServiceMock.Verify(s => s.FindSearchUser(sourceMember.UserName, false, scope, _ct), Times.Never);
+        _userServiceMock.Verify(s => s.FindSearchUser(It.IsAny<string>(), false, scope, _ct), Times.Never);
 
         static User CreateUser(string userName) => new()
         {

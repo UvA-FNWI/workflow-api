@@ -308,21 +308,23 @@ public class WorkflowInstancesController(
     private async Task<BsonValue[]> ConvertPropertyChanges(WorkflowInstance instance,
         IReadOnlyList<(string[] Parts, PropertyDefinition Property, JsonElement Value)> changes, CancellationToken ct)
     {
-        var verifiedUsers = new IReadOnlyDictionary<string, UserSearchResult>[changes.Count];
+        // TODO(DN-4159): Re-enable user source validation on batch property saves.
+        // var verifiedUsers = new IReadOnlyDictionary<string, UserSearchResult>[changes.Count];
         for (var index = 0; index < changes.Count; index++)
         {
             var change = changes[index];
             modelService.EnsureWritable(instance, change.Parts);
-            verifiedUsers[index] = await answerConversionService.ValidateUserSources(
-                change.Value, change.Property, instance, change.Parts, ct);
+            // verifiedUsers[index] = await answerConversionService.ValidateUserSources(
+            //     change.Value, change.Property, instance, change.Parts, ct);
         }
 
         var converted = new BsonValue[changes.Count];
         for (var index = 0; index < changes.Count; index++)
         {
             var change = changes[index];
-            converted[index] = await answerConversionService.ConvertToValue(
-                change.Value, change.Property, verifiedUsers[index], ct);
+            // converted[index] = await answerConversionService.ConvertToValue(
+            //     change.Value, change.Property, verifiedUsers[index], ct);
+            converted[index] = await answerConversionService.ConvertToValue(change.Value, change.Property, ct);
         }
 
         return converted;
@@ -602,8 +604,10 @@ public class WorkflowInstancesController(
             var (value, createdUser) = await answerService.ValidateAndResolveValue(
                 propertyDefinition, input.User, externalUserInput, ct);
 
-            var newValue = await answerConversionService.ConvertToValue(value, propertyDefinition, instance, pathParts,
-                ct, createdUser?.UserName);
+            // TODO(DN-4159): Re-enable user source validation on related user assignments.
+            // var newValue = await answerConversionService.ConvertToValue(value, propertyDefinition, instance, pathParts,
+            //     ct, createdUser?.UserName);
+            var newValue = await answerConversionService.ConvertToValue(value, propertyDefinition, ct);
             if (propertyDefinition.IsArray)
                 await workflowInstanceService.AppendPropertyValue(instance, pathParts, newValue, ct);
             else

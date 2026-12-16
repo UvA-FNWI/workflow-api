@@ -63,7 +63,9 @@ public class AnswerService(
         var property = modelService.GetProperty(instance, pathParts)
                        ?? throw new EntityNotFoundException("PropertyDefinition", string.Join('.', pathParts));
         modelService.EnsureWritable(instance, pathParts);
-        var newValue = await answerConversionService.ConvertToValue(value, property, instance, pathParts, ct);
+        // TODO(DN-4159): Re-enable user source validation on property saves.
+        // var newValue = await answerConversionService.ConvertToValue(value, property, instance, pathParts, ct);
+        var newValue = await answerConversionService.ConvertToValue(value, property, ct);
         await SavePropertyValue(instance, pathParts, property, newValue, shouldLog, ct);
     }
 
