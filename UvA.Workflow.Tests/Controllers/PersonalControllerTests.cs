@@ -225,9 +225,9 @@ public partial class PersonalControllerTests : ControllerTestsBase
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([project]);
 
-        await AssertStoppedProgress("Pause", "Paused (27/07)", "Gepauzeerd (27/07)");
+        await AssertStoppedProgress("Pause", "Paused (27/07)", "Gepauzeerd (27-07)");
         project.Events["Cancel"] = new InstanceEvent { Id = "Cancel", Date = pausedAt.AddDays(-1) };
-        await AssertStoppedProgress("Cancel", "Cancelled (26/07)", "Geannuleerd (26/07)");
+        await AssertStoppedProgress("Cancel", "Cancelled (26/07)", "Geannuleerd (26-07)");
 
         async Task AssertStoppedProgress(string eventId, string english, string dutch)
         {

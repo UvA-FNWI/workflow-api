@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Api.WorkflowDefinitions.Dtos;
@@ -184,7 +185,7 @@ public class WorkflowInstanceDtoFactory(
             return new PreviewableFormDto(form.Name, form.DisplayName,
                 step != null && ownedStepIds.Contains(step) ? step : null, label);
         }).ToArray();
-        return new WorkflowInstanceDto(
+        var dto = new WorkflowInstanceDto(
             instance.Id,
             workflowDefinition.InstanceTitleTemplate?.Apply(displayContext),
             WorkflowDefinitionDto.Create(modelService.WorkflowDefinitions[instance.WorkflowDefinition]),
@@ -205,6 +206,7 @@ public class WorkflowInstanceDtoFactory(
             previewableForms,
             stoppedProgress
         );
+        return new WorkflowLocalization(workflowDefinition).Apply(dto);
     }
 
     private static IEnumerable<string> GetOwnedStepIds(StepDto[] steps)

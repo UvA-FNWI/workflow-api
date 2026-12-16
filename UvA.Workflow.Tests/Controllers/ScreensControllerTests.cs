@@ -80,13 +80,16 @@ public class ScreensControllerTests : ControllerTestsBase
     }
 
     [Theory]
-    [InlineData(true, false, "Paused (01/08), 42 EC", "Gepauzeerd (01/08), 42 EC")]
-    [InlineData(true, true, "Paused (01/08), 42 EC", "Gepauzeerd (01/08), 42 EC")]
+    [InlineData(true, false, "Paused (01/08), 42 EC", "Gepauzeerd (01-08), 42 EC")]
+    [InlineData(true, true, "Paused (01/08), 42 EC", "Gepauzeerd (01-08), 42 EC")]
     [InlineData(false, false, "Stopped (01/08)", "Gestopt (01/08)")]
+    [InlineData(true, false, "Paused (01/08), 42 EC", "Paused (01/08), 42 EC", true)]
     public async Task Screens_GetScreenData_ReturnsDatedStoppedProgress(
-        bool hasStopMessage, bool messageOnBranch, string english, string dutch)
+        bool hasStopMessage, bool messageOnBranch, string english, string dutch, bool englishOnly = false)
     {
         var definition = _modelService.WorkflowDefinitions["Project"];
+        if (englishOnly)
+            definition.Languages = ["en"];
         var stopCondition = new Condition
         {
             Event = "RejectSubject",
@@ -445,13 +448,13 @@ public class ScreensControllerTests : ControllerTestsBase
         var rows = group.Rows;
         var revised = Assert.IsType<ProgressInformationDto>(rows[0].Values[column.Id]);
         Assert.Equal("Working (07/09) on proposal", revised.Text.En);
-        Assert.Equal("Werkt (07/09) aan voorstel", revised.Text.Nl);
+        Assert.Equal("Werkt (07-09) aan voorstel", revised.Text.Nl);
         Assert.Equal(4, rows.Length);
         Assert.All(rows.Skip(1), row =>
         {
             var initial = Assert.IsType<ProgressInformationDto>(row.Values[column.Id]);
             Assert.Equal("Working (01/09) on proposal", initial.Text.En);
-            Assert.Equal("Werkt (01/09) aan voorstel", initial.Text.Nl);
+            Assert.Equal("Werkt (01-09) aan voorstel", initial.Text.Nl);
         });
         _workflowInstanceRepoMock.Verify(repository => repository.GetAllByType("Project",
             It.Is<Dictionary<string, string>>(projection =>
