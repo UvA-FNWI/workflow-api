@@ -18,8 +18,13 @@ jobs:
       - name: Build and push container
         run: |
           set -euxo pipefail
-          docker build -f UvA.Workflow.Api/Dockerfile -t "datanosecr.azurecr.io/workflow-api:latest" .
-          docker push "datanosecr.azurecr.io/workflow-api:latest"
+          if [[ "${GITHUB_REF}" == "refs/heads/sidetrack/ibp" ]]; then
+            IMAGE_TAG=ibp
+          else
+            IMAGE_TAG=latest
+          fi
+          docker build -f UvA.Workflow.Api/Dockerfile -t "datanosecr.azurecr.io/workflow-api:${IMAGE_TAG}" .
+          docker push "datanosecr.azurecr.io/workflow-api:${IMAGE_TAG}"
 
       - name: Push chart and deploy
         env:
