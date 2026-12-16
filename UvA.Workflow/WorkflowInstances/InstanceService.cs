@@ -367,4 +367,20 @@ public partial class InstanceService(
             return property.Filter.IsMet(context);
         }).ToList();
     }
+
+    public async Task<bool> ShouldShowParentInChrome(WorkflowInstance instance, CancellationToken ct)
+    {
+        if (instance.ParentId == null)
+            return false;
+
+        var definition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        if (definition.IsEmbedded)
+            return false;
+
+        var parent = await workflowInstanceRepository.GetById(instance.ParentId, ct);
+        if (parent == null)
+            return true;
+
+        return !string.Equals(parent.WorkflowDefinition, instance.WorkflowDefinition, StringComparison.Ordinal);
+    }
 }

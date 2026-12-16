@@ -32,6 +32,7 @@ public record WorkflowInstanceDto(
     InfoCardDto[] InfoCards,
     RelatedScreenDto[] RelatedScreens,
     PreviewableFormDto[] PreviewableForms,
+    bool ShowParentInChrome = false,
     bool WorkflowStopped = false,
     BilingualString? StopMessage = null,
     int? OpenMessageThreadCount = null,

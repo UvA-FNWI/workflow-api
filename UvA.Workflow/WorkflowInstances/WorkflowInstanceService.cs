@@ -3,6 +3,7 @@ using UvA.Workflow.Events;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.Journaling;
 using UvA.Workflow.Submissions;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.WorkflowInstances;
@@ -93,13 +94,24 @@ public class WorkflowInstanceService(
         if (createAction.WorkflowDefinition == null || createAction.Action.Property == null)
             throw new ArgumentException("CreateRelatedInstance action is missing workflow definition or property");
 
+        var childWorkflow = createAction.WorkflowDefinition.Name;
+        Dictionary<string, BsonValue>? properties = initialProperties;
+        if (FunctionAssignmentNames.IsFunctionAssignment(childWorkflow) &&
+            FunctionAssignmentNames.IsFunctionAssignment(parent.WorkflowDefinition) &&
+            (properties == null || !properties.ContainsKey(FunctionAssignmentNames.Person)) &&
+            parent.Properties.TryGetValue(FunctionAssignmentNames.Person, out var person))
+        {
+            properties ??= new Dictionary<string, BsonValue>();
+            properties[FunctionAssignmentNames.Person] = person.DeepClone();
+        }
+
         var child = await Create(
-            createAction.WorkflowDefinition.Name,
+            childWorkflow,
             createdBy,
             ct,
             createAction.Action.UserProperty,
             parent.Id,
-            initialProperties);
+            properties);
 
         await AppendPropertyValue(parent, [createAction.Action.Property], child.Id, ct);
         return child;

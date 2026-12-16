@@ -3,5 +3,6 @@ namespace UvA.Workflow.Api.WorkflowInstances.Dtos;
 public record RelatedScreenDto(
     string WorkflowDefinition,
     string ScreenName,
-    BilingualString Title
+    BilingualString Title,
+    string? MatchProperty = null
 );

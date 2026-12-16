@@ -8,6 +8,8 @@ using UvA.Workflow.Journaling;
 using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances;
+using UvA.Workflow.WorkflowModel;
+using WorkflowAction = UvA.Workflow.WorkflowModel.Action;
 
 namespace UvA.Workflow.Tests.WorkflowInstances;
 
@@ -315,5 +317,62 @@ public class WorkflowInstanceServiceTests
         Assert.NotNull(capturedEntry);
         Assert.Equal(UnitTestsHelpers.AdminUser.UserName, capturedEntry.ModifiedBy);
         Assert.NotEqual(UnitTestsHelpers.ImpersonatedTarget.UserName, capturedEntry.ModifiedBy);
+    }
+
+    [Fact]
+    public async Task CreateRelated_CopiesPersonOntoFunctionAssignmentSibling()
+    {
+        var model = DerivedPropertyTests.Parse("""
+                                               name: FunctionAssignment
+                                               properties:
+                                                 - name: Person
+                                                   type: User!
+                                                 - name: FurtherAssignments
+                                                   type: "[FunctionAssignment]"
+                                               """);
+        var userService = new Mock<IUserService>();
+        userService.Setup(s => s.GetCurrentUser(_ct)).ReturnsAsync(new User());
+        userService.Setup(s => s.GetRealUser(_ct)).ReturnsAsync(new User());
+
+        var service = new WorkflowInstanceService(model, _repository.Object, _journal.Object,
+            Mock.Of<IInstanceEventRepository>(), userService.Object, _userRepository.Object);
+
+        var person = InstanceUser.FromUser(new User
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            UserName = "alice",
+            DisplayName = "Alice",
+            Email = "alice@uva.nl"
+        }).ToBsonDocument();
+        var parent = new WorkflowInstance
+        {
+            Id = "fa-parent",
+            WorkflowDefinition = FunctionAssignmentNames.WorkflowDefinition,
+            Properties = new Dictionary<string, BsonValue> { [FunctionAssignmentNames.Person] = person }
+        };
+
+        WorkflowInstance? created = null;
+        _repository.Setup(r => r.Create(It.IsAny<WorkflowInstance>(), _ct))
+            .Callback<WorkflowInstance, CancellationToken>((instance, _) =>
+            {
+                instance.Id ??= "fa-child";
+                created = instance;
+            })
+            .Returns(Task.CompletedTask);
+
+        var definition = model.WorkflowDefinitions[FunctionAssignmentNames.WorkflowDefinition];
+        var createAction = new InstanceService.AllowedAction(
+            new WorkflowAction
+            {
+                Type = RoleAction.CreateRelatedInstance,
+                Property = FunctionAssignmentNames.FurtherAssignments
+            },
+            WorkflowDefinition: definition);
+
+        await service.CreateRelated(parent, createAction, new User(), _ct);
+
+        Assert.NotNull(created);
+        Assert.Equal("alice",
+            created!.Properties[FunctionAssignmentNames.Person].AsBsonDocument["UserName"].AsString);
     }
 }

@@ -177,6 +177,7 @@ public class WorkflowInstanceDtoFactory(
             .ToArray();
         var fields = CreateFields(workflowDefinition, displayContext);
         var relatedScreens = GetRelatedScreens(instance, context);
+        var showParentInChrome = await instanceService.ShouldShowParentInChrome(instance, ct);
         DocumentVersionReleaseDto[]? documentVersionReleases = null;
         if (workflowDefinition.IsDocumentVersionsEnabled)
         {
@@ -226,6 +227,7 @@ public class WorkflowInstanceDtoFactory(
             infoCards,
             relatedScreens,
             previewableForms,
+            showParentInChrome,
             context.WorkflowStopped,
             stopMessage,
             DocumentVersionReleases: documentVersionReleases
@@ -265,7 +267,8 @@ public class WorkflowInstanceDtoFactory(
                 .Select(screen => new RelatedScreenDto(
                     screen.WorkflowDefinition ?? definition.Name,
                     screen.Name,
-                    screen.Title ?? definition.DisplayTitle)))
+                    screen.Title ?? definition.DisplayTitle,
+                    screen.MatchProperty)))
             .ToArray();
 
     private static IEnumerable<string> GetOwnedStepIds(StepDto[] steps)
