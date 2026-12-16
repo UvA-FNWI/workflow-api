@@ -25,6 +25,47 @@ public class ExpressionTests
         => Assert.Throws<ArgumentException>(() => ExpressionParser.Parse("template(\"Unclosed)"));
 
     [Theory]
+    [InlineData(12, 12)]
+    [InlineData("0", 0)]
+    [InlineData("-1", -1)]
+    [InlineData("2147483647", int.MaxValue)]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData(" 5", null)]
+    [InlineData("00", null)]
+    [InlineData("+5", null)]
+    [InlineData("3.5", null)]
+    [InlineData("3,5", null)]
+    [InlineData("5%", null)]
+    [InlineData("2147483648", null)]
+    [InlineData(3.5, null)]
+    [InlineData(false, null)]
+    public void ToInt_AcceptsIntegersAndCanonicalIntegerStrings(object? input, int? expected)
+    {
+        var expression = ExpressionParser.Parse("toInt(Score)");
+        var context = new ObjectContext(new Dictionary<Lookup, object?> { ["Score"] = input });
+
+        expression.Validate();
+        Assert.Equal(expected, expression.Execute(context));
+        Assert.Equal([new PropertyLookup("Score")], expression.Properties);
+    }
+
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("5", true)]
+    [InlineData("6", false)]
+    [InlineData("10", false)]
+    [InlineData(null, false)]
+    [InlineData("invalid", false)]
+    public void ToInt_ComparesNumericallyAndSkipsMissingValues(string? score, bool expected)
+    {
+        var context = new ObjectContext(new Dictionary<Lookup, object?> { ["Score"] = score, ["Limit"] = 6 });
+        var condition = new Value { Property = "toInt(Score)", LessThan = "Limit" };
+
+        Assert.Equal(expected, condition.IsMet(context));
+    }
+
+    [Theory]
     [InlineData(null, 0)]
     [InlineData(new string[0], 0)]
     [InlineData(new[] { "a", "b" }, 2)]
@@ -525,6 +566,22 @@ public class ExpressionTests
         Assert.IsType<DateTime>(res);
         var date = (DateTime)res;
         Assert.Equal(DateTime.Now.AddMonths(5).AddDays(3).Date, date.Date);
+    }
+
+    [Theory]
+    [InlineData("300", 300)]
+    [InlineData("90", 90)]
+    public void TestDate_MinutesAfter(string minutesExpression, int minutes)
+    {
+        var now = new DateTime(2026, 3, 16, 12, 34, 56);
+        var exp = ExpressionParser.Parse($"addMinutes(=2026-03-16T12:34:56, {minutesExpression})");
+        var context = new ObjectContext(new Dictionary<Lookup, object?>(), evaluatedAt: now);
+
+        var res = exp.Execute(context);
+
+        Assert.IsType<DateTime>(res);
+        var date = (DateTime)res;
+        Assert.Equal(now.AddMinutes(minutes), date);
     }
 
     [Fact]

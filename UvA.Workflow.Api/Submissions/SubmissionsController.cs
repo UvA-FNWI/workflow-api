@@ -80,13 +80,15 @@ public class SubmissionsController(
             await instanceService.GetQuestionStatus(instance, form, ct), permissions.Select(p => p.Type).ToArray(),
             history, ct);
 
+        var localization = new WorkflowLocalization(modelService.WorkflowDefinitions[instance.WorkflowDefinition]);
         if (!result.Success)
-            return UnprocessableEntity(new SubmitSubmissionResult(submissionDto, null, result.Errors, false));
+            return UnprocessableEntity(new SubmitSubmissionResult(submissionDto, null,
+                result.Errors.Select(localization.Apply).ToArray(), false));
 
         var updatedInstanceDto = await workflowInstanceDtoFactory.Create(instance, ct);
 
         return Ok(new SubmitSubmissionResult(submissionDto, updatedInstanceDto,
-            EffectResult: result.EffectResult));
+            EffectResult: localization.Apply(result.EffectResult)));
     }
 
     [HttpPost("{instanceId}/{submissionId}/DummyData")]
@@ -104,12 +106,18 @@ public class SubmissionsController(
         bool anyNewVisibleQuestions;
         var lastGeneratedDate = DateTime.Now;
 
+        var currentFormQuestionNames = form.GetCurrentPages()
+            .SelectMany(page => page.Questions)
+            .Select(question => question.Name)
+            .ToHashSet();
+
         do
         {
             anyNewVisibleQuestions = false;
             var questionStatus = await instanceService.GetQuestionStatus(instance, form, true, ct);
 
-            foreach (var (questionName, status) in questionStatus.Where(q => q.Value.IsVisible))
+            foreach (var (questionName, status) in questionStatus.Where(q =>
+                         q.Value.IsVisible && currentFormQuestionNames.Contains(q.Key)))
             {
                 if (filledQuestionIds.Contains(questionName)) continue;
 
