@@ -57,7 +57,8 @@ public enum StepHeaderPillType
 public enum StatusColor
 {
     Red,
-    Green
+    Green,
+    None
 }
 
 public record Icon

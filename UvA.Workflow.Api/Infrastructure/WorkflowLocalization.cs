@@ -42,7 +42,7 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         {
             Title = Resolve(form.Title), Label = Resolve(form.Label)
         }).ToArray(),
-        StopMessage = Resolve(instance.StopMessage)
+        StoppedProgress = instance.StoppedProgress is { } progress ? Apply(progress) : null
     };
 
     public ScreenDataDto Apply(ScreenDataDto screen) => screen with

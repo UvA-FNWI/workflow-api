@@ -180,7 +180,8 @@
         "Normal",
         "CurrentStep",
         "RelatedUsers",
-        "WorkflowType"
+        "WorkflowType",
+        "Identifier"
       ]
     },
     "FilterType": {
@@ -403,7 +404,8 @@
       "type": "string",
       "enum": [
         "Red",
-        "Green"
+        "Green",
+        "None"
       ]
     }
   }
