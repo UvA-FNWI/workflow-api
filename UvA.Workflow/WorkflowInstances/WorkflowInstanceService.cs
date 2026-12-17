@@ -93,8 +93,11 @@ public class WorkflowInstanceService(
         if (createAction.WorkflowDefinition == null || createAction.Action.Property == null)
             throw new ArgumentException("CreateRelatedInstance action is missing workflow definition or property");
 
+        var childDefinition = createAction.WorkflowDefinition;
+        initialProperties = ApplyParentDefaultsOnRelatedCreate(parent, childDefinition, initialProperties);
+
         var child = await Create(
-            createAction.WorkflowDefinition.Name,
+            childDefinition.Name,
             createdBy,
             ct,
             createAction.Action.UserProperty,
@@ -103,6 +106,45 @@ public class WorkflowInstanceService(
 
         await AppendPropertyValue(parent, [createAction.Action.Property], child.Id, ct);
         return child;
+    }
+
+    /// <summary>
+    /// When creating a child instance, copy parent workflow references (e.g. Subject on assessments)
+    /// and, for same-definition children, single-user fields already set on the parent (e.g. Person).
+    /// </summary>
+    private Dictionary<string, BsonValue> ApplyParentDefaultsOnRelatedCreate(
+        WorkflowInstance parent,
+        WorkflowDefinition childDefinition,
+        Dictionary<string, BsonValue>? initialProperties)
+    {
+        initialProperties ??= new Dictionary<string, BsonValue>();
+        var sameDefinition = childDefinition.Name == parent.WorkflowDefinition;
+
+        foreach (var property in childDefinition.Properties)
+        {
+            if (initialProperties.ContainsKey(property.Name) || property.IsComputed)
+                continue;
+
+            if (property is ReferencePropertyDefinition reference &&
+                reference.WorkflowDefinition?.Name == parent.WorkflowDefinition)
+            {
+                property.EnsureWritable();
+                initialProperties[property.Name] = parent.Id;
+                continue;
+            }
+
+            if (!sameDefinition || property.DataType != DataType.User || property.IsArray)
+                continue;
+
+            if (parent.Properties.TryGetValue(property.Name, out var parentValue) &&
+                parentValue is BsonDocument)
+            {
+                property.EnsureWritable();
+                initialProperties[property.Name] = parentValue.DeepClone();
+            }
+        }
+
+        return initialProperties;
     }
 
     private async Task ApplyDefaults(WorkflowInstance instance, CancellationToken ct)

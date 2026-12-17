@@ -47,6 +47,104 @@ public class WorkflowInstanceServiceTests
     }
 
     [Fact]
+    public async Task CreateRelated_SetsReferenceToParentWorkflow()
+    {
+        var model = DerivedPropertyTests.Parse("""
+                                               name: ParentHost
+                                               properties:
+                                                 - name: Children
+                                                   type: '[ChildWf]'
+                                               """, new Dictionary<string, string>
+        {
+            ["ChildWf/Entity.yaml"] = """
+                                      name: ChildWf
+                                      properties:
+                                        - name: Subject
+                                          type: ParentHost!
+                                      """
+        });
+        var actor = new User { UserName = "tester" };
+        var userService = new Mock<IUserService>();
+        userService.Setup(s => s.GetCurrentUser(_ct)).ReturnsAsync(actor);
+        userService.Setup(s => s.GetRealUser(_ct)).ReturnsAsync(actor);
+        var service = new WorkflowInstanceService(model, _repository.Object, _journal.Object,
+            Mock.Of<IInstanceEventRepository>(), userService.Object, _userRepository.Object);
+        var parent = new WorkflowInstance
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            WorkflowDefinition = "ParentHost",
+            Properties = [],
+            Events = []
+        };
+        WorkflowInstance? created = null;
+        _repository.Setup(r => r.Create(It.IsAny<WorkflowInstance>(), _ct))
+            .Callback<WorkflowInstance, CancellationToken>((instance, _) =>
+            {
+                instance.Id ??= ObjectId.GenerateNewId().ToString();
+                created = instance;
+            })
+            .Returns(Task.CompletedTask);
+        var createAction = new InstanceService.AllowedAction(
+            new WorkflowModel.Action { Type = RoleAction.CreateRelatedInstance, Property = "Children" },
+            WorkflowDefinition: model.WorkflowDefinitions["ChildWf"]);
+
+        await service.CreateRelated(parent, createAction, actor, _ct);
+
+        Assert.NotNull(created);
+        Assert.Equal(parent.Id, created!.Properties["Subject"].AsString);
+        Assert.Equal(parent.Id, created.ParentId);
+    }
+
+    [Fact]
+    public async Task CreateRelated_CopiesUserProperty_WhenChildSharesParentWorkflowDefinition()
+    {
+        var person = InstanceUser.FromUser(new User
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            UserName = "person1",
+            DisplayName = "Person One",
+            Email = "person1@example.com"
+        }).ToBsonDocument();
+        var model = DerivedPropertyTests.Parse("""
+                                               name: AssignmentHost
+                                               properties:
+                                                 - name: Person
+                                                   type: User!
+                                                 - name: More
+                                                   type: '[AssignmentHost]'
+                                               """);
+        var actor = new User { UserName = "tester" };
+        var userService = new Mock<IUserService>();
+        userService.Setup(s => s.GetCurrentUser(_ct)).ReturnsAsync(actor);
+        userService.Setup(s => s.GetRealUser(_ct)).ReturnsAsync(actor);
+        var service = new WorkflowInstanceService(model, _repository.Object, _journal.Object,
+            Mock.Of<IInstanceEventRepository>(), userService.Object, _userRepository.Object);
+        var parent = new WorkflowInstance
+        {
+            Id = ObjectId.GenerateNewId().ToString(),
+            WorkflowDefinition = "AssignmentHost",
+            Properties = new Dictionary<string, BsonValue> { ["Person"] = person },
+            Events = []
+        };
+        WorkflowInstance? created = null;
+        _repository.Setup(r => r.Create(It.IsAny<WorkflowInstance>(), _ct))
+            .Callback<WorkflowInstance, CancellationToken>((instance, _) =>
+            {
+                instance.Id ??= ObjectId.GenerateNewId().ToString();
+                created = instance;
+            })
+            .Returns(Task.CompletedTask);
+        var createAction = new InstanceService.AllowedAction(
+            new WorkflowModel.Action { Type = RoleAction.CreateRelatedInstance, Property = "More" },
+            WorkflowDefinition: model.WorkflowDefinitions["AssignmentHost"]);
+
+        await service.CreateRelated(parent, createAction, actor, _ct);
+
+        Assert.NotNull(created);
+        Assert.Equal("person1", created!.Properties["Person"].AsBsonDocument["UserName"].AsString);
+    }
+
+    [Fact]
     public async Task Create_RejectsExplicitComputedProperty()
     {
         _modelService.WorkflowDefinitions["Project"].Properties.Single(property => property.Name == "Title")
