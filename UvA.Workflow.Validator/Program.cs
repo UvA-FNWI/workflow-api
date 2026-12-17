@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using UvA.Workflow.Api.Users;
 using UvA.Workflow.WorkflowModel;
 
 var configDir = args.Length > 0 ? args[0] : ".";
@@ -12,7 +14,8 @@ if (!Directory.Exists(fullPath))
 
 try
 {
-    _ = new ModelParser(new FileSystemProvider(fullPath));
+    using var services = new ServiceCollection().AddWorkflowUserSources().BuildServiceProvider();
+    _ = new ModelParser(new FileSystemProvider(fullPath), services.GetServices<UserSourceType>());
     Console.WriteLine("Config is valid.");
     return 0;
 }

@@ -12,7 +12,6 @@ using UvA.Workflow.Api.Users;
 using UvA.Workflow.Notifications.Graph;
 using UvA.Workflow.Persistence;
 using UvA.Workflow.Persistence.Mongo;
-using UvA.Workflow.Users.DataNose;
 using UvA.Workflow.Users.EduId;
 using UvA.Workflow.Jobs;
 
@@ -57,7 +56,7 @@ builder.Services.Configure<ConfiguredMigrationOptions>(
 builder.Services.AddWorkflowAuthenticationSelector(builder.Environment, builder.Configuration);
 builder.Services.AddWorkflowMongoPersistence(builder.Configuration);
 builder.Services.AddWorkflowGraphMail(builder.Configuration);
-builder.Services.AddWorkflowDataNoseUsers(builder.Configuration);
+builder.Services.AddWorkflowUserSources(builder.Configuration);
 builder.Services.AddWorkflowEduIdUsers(builder.Configuration);
 builder.Services.AddWorkflowSurfConextAuthentication(builder.Configuration);
 builder.Services.AddWorkflowCanvasLtiAuthentication(builder.Configuration);

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using UvA.Workflow.WorkflowModel;
 
 namespace UvA.Workflow.Users;
 
@@ -9,8 +10,11 @@ public interface IUserService
     Task<IEnumerable<UserSearchResult>> FindUsers(string query, bool includeExternalUsers,
         UserSearchScope? scope = null, CancellationToken ct = default);
 
-    Task<UserSearchResult?> FindSearchUser(string userName, bool includeExternalUsers,
-        UserSearchScope? scope = null, CancellationToken ct = default);
+    Task<IEnumerable<UserSearchResult>> FindUsersForSource(string query, bool includeExternalUsers,
+        ServiceUserSource source, CancellationToken ct);
+
+    Task<UserSearchResult?> FindUserForSource(string userName, bool includeExternalUsers,
+        ServiceUserSource source, CancellationToken ct);
 
     /// <summary>
     /// Looks up an internal user's organisation from the external directory (DataNose) by their uid.

@@ -1,7 +1,23 @@
+using UvA.Workflow.WorkflowModel;
+
 namespace UvA.Workflow.Users.DataNose;
 
-public class DataNoseUserSearchSource(IDataNoseApiClient dataNoseApiClient) : IUserSearchSource
+public class DataNoseUserSearchProvider(IDataNoseApiClient dataNoseApiClient) : IUserSearchProvider
 {
+    public string Name => DataNoseUserSource.ServiceName;
+
+    public Task<IEnumerable<UserSearchResult>> FindUsersForSource(string query, ServiceUserSource source,
+        CancellationToken ct) => FindUsers(query, GetScope(source), ct);
+
+    public Task<UserSearchResult?> FindUserForSource(string userName, ServiceUserSource source, CancellationToken ct)
+        => FindUser(userName, GetScope(source), ct);
+
+    public bool AllowsSharedEmail(ServiceUserSource source) =>
+        GetScope(source) is { IncludeEmployees: true, IncludeStudents: true };
+
+    private static UserSearchScope? GetScope(ServiceUserSource source)
+        => (source as DataNoseUserSource)?.SearchOptions?.ToScope();
+
     public Task<IEnumerable<UserSearchResult>> FindUsers(string query, UserSearchScope? scope = null,
         CancellationToken ct = default)
         => dataNoseApiClient.SearchPeople(query, scope, ct);

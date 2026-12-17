@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using Moq;
 using UvA.Workflow.Api.Authentication;
+using UvA.Workflow.Api.Users;
 using UvA.Workflow.Organizations;
 using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Users;
@@ -15,6 +18,48 @@ namespace UvA.Workflow.Tests.Users;
 
 public class UserServiceEduIdTests
 {
+    [Fact]
+    public async Task RegisteredProvider_UsesItsYamlSettings()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DataNoseApi:BaseAddress"] = "https://example.test/",
+            ["DataNoseApi:ApiKey"] = "test"
+        }).Build();
+        var client = new Mock<IDataNoseApiClient>(MockBehavior.Strict);
+        client.Setup(c => c.SearchPeople("student", new UserSearchScope(false, true), CancellationToken.None))
+            .ReturnsAsync([new UserSearchResult("0123456", "Student", "student@example.test", "datanose")]);
+        var registrations = new ServiceCollection().AddWorkflowUserSources(config);
+        registrations.AddScoped(_ => client.Object);
+        using var services = registrations.BuildServiceProvider();
+        using var scope = services.CreateScope();
+        var sourceTypes = scope.ServiceProvider.GetServices<UserSourceType>();
+        var searchProvider = Assert.Single(scope.ServiceProvider.GetServices<IUserSearchProvider>());
+        var parser = new ModelParser(new DictionaryProvider(new Dictionary<string, string>
+        {
+            ["Project/Entity.yaml"] = """
+                                      name: Project
+                                      properties:
+                                        - name: Contact
+                                          type: User
+                                          userSources:
+                                            - type: Service
+                                              name: DataNose
+                                              searchOptions:
+                                                include: [Students]
+                                      """
+        }), sourceTypes);
+        var property = Assert.IsType<UserPropertyDefinition>(
+            Assert.Single(parser.WorkflowDefinitions["Project"].Properties));
+        var source = Assert.IsAssignableFrom<ServiceUserSource>(Assert.Single(property.UserSources!));
+
+        var result = Assert.Single(await searchProvider.FindUsersForSource("student", source, CancellationToken.None));
+
+        Assert.Equal(Assert.Single(sourceTypes).DefinitionType, source.GetType());
+        Assert.Equal(source.Name, searchProvider.Name);
+        Assert.Equal("0123456", result.UserName);
+    }
+
     private static UserService CreateService(
         Mock<IDataNoseApiClient> dataNoseApiClientMock,
         Mock<IUserRepository> userRepositoryMock,
@@ -31,8 +76,8 @@ public class UserServiceEduIdTests
                 new EduIdUserDirectory()
             ],
             [
-                new DataNoseUserSearchSource(dataNoseApiClientMock.Object),
-                new RepositoryUserSearchSource(userRepositoryMock.Object)
+                new DataNoseUserSearchProvider(dataNoseApiClientMock.Object),
+                new RepositoryUserSearchProvider(userRepositoryMock.Object)
             ],
             Mock.Of<IWorkflowInstanceRepository>(),
             model ?? new ModelService(UnitTestsHelpers.CreateModelParser()),

@@ -5,10 +5,14 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The validator only needs the referenced assemblies. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+    <_GetChildProjectCopyToPublishDirectoryItems>false</_GetChildProjectCopyToPublishDirectoryItems>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\UvA.Workflow\UvA.Workflow.csproj" />
+    <ProjectReference Include="..\UvA.Workflow.Api\UvA.Workflow.Api.csproj" />
   </ItemGroup>
 
 </Project>
