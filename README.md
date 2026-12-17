@@ -157,6 +157,10 @@ properties:
 ```
 
 `select` takes a literal field name prefixed with `=`, as elsewhere in the expression DSL.
+
+`toInt(Score)` converts a string such as `"0"`, `"12"` or `"-1"` to an `Int` and passes existing integers through.
+It returns `null` for missing values, overflow and inputs such as `"01"`, `"+1"`, `" 1"` or `"1.5"`.
+
 Conditions and templates can use these property names. Computed dependencies resolve regardless of YAML order;
 cycles are rejected. Values are recalculated when the context is rebuilt, including after reference enrichment,
 and are never stored as instance properties or answer history. Projected contexts calculate a value only when
