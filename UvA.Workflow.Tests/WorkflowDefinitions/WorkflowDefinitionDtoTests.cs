@@ -29,17 +29,17 @@ public class WorkflowDefinitionDtoTests
     {
         var definition = new WorkflowDefinition
         {
-            Name = "Application",
-            TitlePlural = new BilingualString("Subjects", "Onderwerpen"),
-            Description = new BilingualString("IB&P assessments", "IB&P-beoordelingen"),
+            Name = "Project",
+            TitlePlural = new BilingualString("Projects", "Projecten"),
+            Description = new BilingualString("Workflow projects", "Workflowprojecten"),
             Icon = new Icon { Type = "shield-check-line" },
             Screens =
             [
                 new Screen
                 {
-                    Name = "Applications",
-                    Title = new BilingualString("Applications", "Aanvragen"),
-                    Description = new BilingualString("All subjects", "Alle onderwerpen"),
+                    Name = "Projects",
+                    Title = new BilingualString("Projects", "Projecten"),
+                    Description = new BilingualString("All projects", "Alle projecten"),
                     Index = 1,
                     Columns = []
                 }
@@ -50,11 +50,11 @@ public class WorkflowDefinitionDtoTests
         var dto = WorkflowDefinitionDto.Create(definition);
 
         Assert.Equal("shield-check-line", dto.Icon!.Type);
-        Assert.Equal("IB&P assessments", dto.Description!.En);
+        Assert.Equal("Workflow projects", dto.Description!.En);
         var screen = Assert.Single(dto.Screens);
-        Assert.Equal("Applications", screen.Name);
-        Assert.Equal("Applications", screen.Title!.En);
-        Assert.Equal("All subjects", screen.Description!.En);
+        Assert.Equal("Projects", screen.Name);
+        Assert.Equal("Projects", screen.Title!.En);
+        Assert.Equal("All projects", screen.Description!.En);
         Assert.Equal(1, screen.Index);
     }
 
@@ -63,15 +63,15 @@ public class WorkflowDefinitionDtoTests
     {
         var definition = new WorkflowDefinition
         {
-            Name = "FunctionAssignment",
-            TitlePlural = new BilingualString("Assignments", "Toewijzingen"),
+            Name = "Membership",
+            TitlePlural = new BilingualString("Memberships", "Lidmaatschappen"),
             Screens =
             [
-                new Screen { Name = "FunctionAssignments", Columns = [] },
+                new Screen { Name = "Memberships", Columns = [] },
                 new Screen
                 {
-                    Name = "OtherAssignments",
-                    Relation = "FunctionAssignment",
+                    Name = "OtherMemberships",
+                    Relation = "Membership",
                     MatchProperty = "Person",
                     Columns = []
                 },
@@ -82,7 +82,7 @@ public class WorkflowDefinitionDtoTests
         var dto = WorkflowDefinitionDto.CreateForAccessibleOverview(definition);
 
         Assert.Single(dto.Screens);
-        Assert.Equal("FunctionAssignments", dto.Screens[0].Name);
+        Assert.Equal("Memberships", dto.Screens[0].Name);
     }
 
     [Fact]
@@ -90,11 +90,11 @@ public class WorkflowDefinitionDtoTests
     {
         var definition = new WorkflowDefinition
         {
-            Name = "DpiaAssessment",
-            TitlePlural = new BilingualString("DPIAs", "DPIA's"),
+            Name = "Task",
+            TitlePlural = new BilingualString("Tasks", "Taken"),
             Screens =
             [
-                new Screen { Name = "Dpias", Relation = "Application", Overview = true, Columns = [] },
+                new Screen { Name = "Tasks", Relation = "Project", Overview = true, Columns = [] },
             ],
             Steps = []
         };
@@ -102,7 +102,7 @@ public class WorkflowDefinitionDtoTests
         var dto = WorkflowDefinitionDto.CreateForAccessibleOverview(definition);
 
         Assert.Single(dto.Screens);
-        Assert.Equal("Dpias", dto.Screens[0].Name);
+        Assert.Equal("Tasks", dto.Screens[0].Name);
     }
 
     [Fact]
@@ -110,11 +110,11 @@ public class WorkflowDefinitionDtoTests
     {
         var definition = new WorkflowDefinition
         {
-            Name = "BomAssessment",
-            TitlePlural = new BilingualString("Measures", "Maatregelen"),
+            Name = "Note",
+            TitlePlural = new BilingualString("Notes", "Notities"),
             Screens =
             [
-                new Screen { Name = "Boms", Relation = "Application", Columns = [] },
+                new Screen { Name = "Notes", Relation = "Project", Columns = [] },
             ],
             Steps = []
         };
