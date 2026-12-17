@@ -509,6 +509,9 @@ public class WorkflowInstancesController(
     public async Task<ActionResult<IEnumerable<Dictionary<string, object>>>> GetInstances(string workflowDefinition,
         [FromQuery] string[] properties, CancellationToken ct, [FromQuery] bool includeTitle = false)
     {
+        if (!modelService.WorkflowDefinitions.ContainsKey(workflowDefinition))
+            return NotFound("EntityTypeNotFound", $"Entity type '{workflowDefinition}' not found.");
+
         if (!await rightsService.CanAny(workflowDefinition, RoleAction.ViewAdminTools))
             return Forbidden();
 
