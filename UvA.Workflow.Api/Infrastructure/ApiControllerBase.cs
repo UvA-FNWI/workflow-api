@@ -24,6 +24,10 @@ public abstract class ApiControllerBase : ControllerBase
     protected ObjectResult Forbidden(object? details = null) =>
         Error(HttpStatusCode.Forbidden, "Forbidden", "Access forbidden", details);
 
+    protected ObjectResult DirectoryUnavailable =>
+        StatusCode(StatusCodes.Status503ServiceUnavailable,
+            new Error("DirectoryUnavailable", "The user directory is unavailable."));
+
     private ObjectResult Error(HttpStatusCode statusCode, string code, string message, object? details = null)
         => new(new Error(code, message, details))
         {

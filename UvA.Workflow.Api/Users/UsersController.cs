@@ -167,8 +167,7 @@ public class UsersController(
         }
         catch (DirectoryUnavailableException)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new Error("DirectoryUnavailable", "The user directory is unavailable."));
+            return DirectoryUnavailable;
         }
     }
 

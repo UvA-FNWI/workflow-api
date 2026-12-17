@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -169,6 +170,20 @@ public class InstancePropertiesControllerTests : ControllerTestsBase
         Assert.Empty(groups);
         _userServiceMock.Verify(service => service.FindUsers(It.IsAny<string>(), It.IsAny<bool>(),
             It.IsAny<UserSearchScope?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SearchPropertyUsers_ReturnsServiceUnavailableWhenDirectoryIsDown()
+    {
+        var (controller, instance) = Build("SystemAdmin");
+        var search = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService);
+        _userServiceMock.Setup(service => service.FindUsers("emp", true, null, _ct))
+            .ThrowsAsync(new DirectoryUnavailableException());
+
+        var result = await controller.SearchPropertyUsers(instance.Id, "Supervisor", "emp", search, _ct);
+
+        var objectResult = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
     }
 
     [Fact]
