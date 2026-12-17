@@ -18,7 +18,7 @@ public class ProgressInformationTests
             CreateContext(("Publish", new DateTime(2026, 9, 7))));
 
         Assert.Equal("Completed (07/09)", progress.Text.En);
-        Assert.Equal("Afgerond (07/09)", progress.Text.Nl);
+        Assert.Equal("Afgerond (07-09)", progress.Text.Nl);
         Assert.Equal(StatusColor.Green, progress.Color);
     }
 
@@ -32,7 +32,7 @@ public class ProgressInformationTests
             _modelService.CreateContext(instance));
 
         Assert.Equal("Completed (01/09)", progress.Text.En);
-        Assert.Equal("Afgerond (01/09)", progress.Text.Nl);
+        Assert.Equal("Afgerond (01-09)", progress.Text.Nl);
     }
 
     [Fact]

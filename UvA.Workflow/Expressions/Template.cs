@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using UvA.Workflow.WorkflowModel;
@@ -13,7 +14,8 @@ public record BilingualTemplate(Template En, Template Nl)
         => source == null ? null : new BilingualTemplate(new Template(source.En), new Template(source.Nl));
 
     public BilingualString Apply(ObjectContext context)
-        => new(En.Apply(context), Nl.Apply(context));
+        => new(En.Apply(context, CultureInfo.GetCultureInfo("en-GB")),
+            Nl.Apply(context, CultureInfo.GetCultureInfo("nl-NL")));
 
     public IEnumerable<Lookup> Properties => [.. En.Properties, .. Nl.Properties];
 }
@@ -53,25 +55,30 @@ public partial record Template : Expression
     /// True when the source contains at least one expression (i.e. it is not a plain literal).
     public bool HasExpressions => _parts.Any(p => p is Value);
 
-    public override string Execute(ObjectContext context)
-        => Apply(context);
+    public override string Execute(ObjectContext context, CultureInfo? culture = null)
+        => Apply(context, culture);
 
-    private static string? Render(Value v, ObjectContext context)
+    private static string? Render(Value v, ObjectContext context, CultureInfo? culture)
     {
-        var result = v.Content.Execute(context);
-        if (result is IEnumerable list && list is not string)
-            return list.Cast<object>().ToSeparatedString();
-        return result?.ToString();
+        var result = v.Content.Execute(context, culture);
+
+        string? Format(object? value) => culture != null && value is IFormattable formattable
+            ? formattable.ToString(null, culture)
+            : value?.ToString();
+
+        return result is IEnumerable list && result is not string
+            ? list.Cast<object?>().ToSeparatedString(Format)
+            : Format(result);
     }
 
-    public string Apply(ObjectContext context)
+    public string Apply(ObjectContext context, CultureInfo? culture = null)
     {
         var builder = new StringBuilder();
         foreach (var part in _parts)
             builder.Append(part switch
             {
                 Text t => t.Content,
-                Value v => Render(v, context),
+                Value v => Render(v, context, culture),
                 _ => null
             });
         return builder.ToString();

@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Screens.Dtos;
 using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -15,8 +16,8 @@ public class ScreenDataService(
 
     /// <summary>
     /// Gets screen data for the given screen. When the screen defines a grouping configuration,
-    /// the rows are partitioned into groups by condition or current workflow step (and the flat row list
-    /// is left empty); otherwise a flat row list is returned.
+    /// each group has its own columns and rows, and the top-level columns and rows are empty.
+    /// Otherwise, columns and rows are returned at the top level.
     /// </summary>
     public async Task<ScreenDataDto> GetScreenData(string screenName, string workflowDefinition, CancellationToken ct)
     {
@@ -25,6 +26,7 @@ public class ScreenDataService(
         if (screen == null)
             throw new ArgumentException($"Screen '{screenName}' not found for entity type '{workflowDefinition}'");
         var definition = modelService.WorkflowDefinitions[workflowDefinition];
+        var localization = new WorkflowLocalization(definition);
 
         var canCreateInstance = await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
 
@@ -41,12 +43,13 @@ public class ScreenDataService(
         if (screen.Grouping != null)
         {
             var groups = BuildGroups(definition, contexts, screen, columns, viewableSources);
-            return ScreenDataDto.Create(screen, definition, columns, [], canBulkEdit, groups, canCreateInstance);
+            return localization.Apply(
+                ScreenDataDto.Create(screen, definition, [], [], canBulkEdit, groups, canCreateInstance));
         }
 
         var rows = ProcessRows(definition, contexts, screen, columns, viewableSources);
-        return ScreenDataDto.Create(screen, definition, columns, rows, canBulkEdit,
-            canCreateInstance: canCreateInstance);
+        return localization.Apply(ScreenDataDto.Create(screen, definition, columns, rows, canBulkEdit,
+            canCreateInstance: canCreateInstance));
     }
 
     private Screen? GetScreen(string screenName, string workflowDefinition)
@@ -126,22 +129,22 @@ public class ScreenDataService(
             var rowDefinition = definition.GroupChildScreens
                 ? modelService.WorkflowDefinitions[(string)context.Get("Type")!]
                 : definition;
+            var localization = new WorkflowLocalization(rowDefinition);
             var id = context.Id!;
             var processedValues = new Dictionary<int, object?>();
 
-            // Process each column and use its ID as the key
-            for (int i = 0; i < screen.Columns.Length; i++)
+            foreach (var columnDto in columns)
             {
-                var column = screen.Columns[i];
-                var columnId = columns[i].Id;
-                object? value = columns[i].ColumnType switch
+                var column = screen.Columns[columnDto.Id];
+                object? value = column.Type switch
                 {
-                    ColumnType.CurrentStep => StepProgressResolver.ResolveProgress(rowDefinition, context.CurrentStep,
-                        context, viewableSources: viewableSources),
+                    ColumnType.CurrentStep => localization.Apply(StepProgressResolver.ResolveProgress(rowDefinition,
+                        context.CurrentStep, context, viewableSources: viewableSources)),
                     ColumnType.RelatedUsers => GetRelatedUsersScreen(definition, context),
-                    _ => column.GetValue(context)
+                    ColumnType.WorkflowType => localization.Resolve(rowDefinition.DisplayTitle),
+                    _ => localization.ResolveValue(column.GetValue(context))
                 };
-                processedValues[columnId] = value;
+                processedValues[columnDto.Id] = value;
             }
 
             rows.Add(new ScreenRowDto(id, processedValues));
@@ -150,16 +153,19 @@ public class ScreenDataService(
         return rows.ToArray();
     }
 
-    public static ScreenRelatedUserDto[] GetRelatedUsersScreen(WorkflowDefinition definition, ObjectContext context) =>
-        GetDefaultRelatedUsers(definition)
+    public static ScreenRelatedUserDto[] GetRelatedUsersScreen(WorkflowDefinition definition, ObjectContext context)
+    {
+        var localization = new WorkflowLocalization(definition);
+        return GetDefaultRelatedUsers(definition)
             .SelectMany(relatedUser => GetUsersForRole(relatedUser, context))
             .GroupBy(user => user.UserName)
             .Select(group => new ScreenRelatedUserDto(
                 group.Key,
                 group.First().DisplayName,
-                group.SelectMany(user => user.Roles).ToArray(),
+                group.SelectMany(user => user.Roles).Select(role => localization.Resolve(role)).ToArray(),
                 group.First().Organisation))
             .ToArray();
+    }
 
     private static RelatedUser[] GetDefaultRelatedUsers(WorkflowDefinition definition) => definition.RelatedUserGroups
         .Where(group => group.Name == "default")
@@ -311,14 +317,19 @@ public class ScreenDataService(
             list.Add(context);
         }
 
-        // Build the result with group metadata (always include all configured groups)
         return groups
             .Where(group => group.Enabled != false)
-            .Select(g => new ScreenGroupDto(
-                g.Name,
-                g.Title,
-                ProcessRows(definition, groupedContexts.TryGetValue(g.Name, out var ctx) ? ctx : [], screen, columns,
-                    viewableSources)))
+            .Select(group =>
+            {
+                var groupColumns = columns.Where(column =>
+                {
+                    var columnGroups = screen.Columns[column.Id].Groups;
+                    return columnGroups is not { Length: > 0 } || columnGroups.Contains(group.Name);
+                }).ToArray();
+                var rows = ProcessRows(definition, groupedContexts.GetValueOrDefault(group.Name) ?? [], screen,
+                    groupColumns, viewableSources);
+                return new ScreenGroupDto(group.Name, group.Title, groupColumns, rows);
+            })
             .ToArray();
     }
 

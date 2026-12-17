@@ -35,8 +35,10 @@ public enum StringControl
 /// <summary>
 /// Defines a workflow property and the settings shared by all property types.
 /// </summary>
-public abstract class PropertyDefinition : INamed
+public abstract class PropertyDefinition : INamed, IDeclaredKeys
 {
+    HashSet<string> IDeclaredKeys.DeclaredKeys { get; set; } = [];
+
     /// <summary>
     /// Internal name of the propertyDefinition
     /// </summary>

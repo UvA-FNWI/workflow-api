@@ -232,14 +232,17 @@ public class SubmissionsControllerTests : ControllerTestsBase
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(false)]
-    public async Task Submissions_SubmitSubmission_RejectsUncheckedRequiredCheck(bool? value)
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Submissions_SubmitSubmission_RejectsUncheckedRequiredCheck(bool? value, bool dutchOnly)
     {
         IncludeCheckInStartForm();
         const string submissionId = "Start";
         var (controller, instance) = BuildControllerWithRoles(["Student"], submissionId, "Start",
             RequiredStartProperties());
+        if (dutchOnly)
+            _modelService.WorkflowDefinitions[instance.WorkflowDefinition].Languages = ["nl"];
         instance.Properties["CanBePublished"] = value.HasValue ? new BsonBoolean(value.Value) : BsonNull.Value;
 
         var result = await controller.SubmitSubmission(instance.Id, submissionId, _ct);
@@ -250,7 +253,8 @@ public class SubmissionsControllerTests : ControllerTestsBase
         Assert.False(payload.Success);
         var error = Assert.Single(payload.ValidationErrors!);
         Assert.Equal("CanBePublished", error.QuestionName);
-        Assert.Equal("Required field", error.ValidationMessage.En);
+        Assert.Equal(dutchOnly ? "Verplicht veld" : "Required field", error.ValidationMessage.En);
+        Assert.Equal("Verplicht veld", error.ValidationMessage.Nl);
         Assert.Null(payload.Submission.DateSubmitted);
         _instanceJournalServiceMock.Verify(service => service.IncrementVersion(instance.Id, _ct), Times.Never);
     }
@@ -526,6 +530,21 @@ public class SubmissionsControllerTests : ControllerTestsBase
         await controller.GenerateDummyData(instance.Id, "Start", _ct);
 
         Assert.False(instance.Properties.ContainsKey("Course"));
+    }
+
+    [Fact]
+    public async Task GenerateDummyData_SkipsQuestionsOnPagesExcludedBySources()
+    {
+        var (controller, instance) =
+            BuildControllerWithRoles(["SystemAdmin"], "AssessmentSupervisor", "AssessmentSupervisor");
+        var assessmentForm = _modelService.WorkflowDefinitions["Assessment"]
+            .Forms.Single(form => form.Name == "Assessment");
+
+        assessmentForm.Pages.Single(page => page.Name == "Consent").Sources = ["AssessmentReviewer"];
+
+        await controller.GenerateDummyData(instance.Id, "AssessmentSupervisor", _ct);
+
+        Assert.Null(instance.GetProperty("AssessmentSupervisor", "Consent"));
     }
 
     private void MockAddOrUpdateUser() =>
