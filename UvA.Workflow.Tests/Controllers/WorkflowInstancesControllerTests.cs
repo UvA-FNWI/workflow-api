@@ -87,6 +87,24 @@ public class WorkflowInstancesControllerTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task Cancel_AlreadyCancelled_ReturnsSuccessWithoutPermission()
+    {
+        var instance = new WorkflowInstanceBuilder()
+            .With("Project", "Subject")
+            .WithEvent("Cancel", DateTime.UtcNow)
+            .Build();
+        MockCurrentUser("Student");
+        MockInstance(instance);
+
+        var result = await CreateController().Cancel(instance.Id, CreateActionExecutionService(), _ct);
+
+        var effectResult = Assert.IsType<EffectResult>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Null(effectResult.Error);
+        _eventRepoMock.Verify(r => r.AddOrUpdateEvent(instance, It.IsAny<InstanceEvent>(), It.IsAny<User>(),
+            It.IsAny<CancellationToken>(), It.IsAny<string?>(), It.IsAny<OperationMetadata?>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Cancel_AllowedActionRecordsEventAndRunsEffects()
     {
         var instance = new WorkflowInstanceBuilder().With("Project", "Subject").Build();

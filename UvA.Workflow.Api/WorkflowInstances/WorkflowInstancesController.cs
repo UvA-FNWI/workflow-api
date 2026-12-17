@@ -134,6 +134,11 @@ public class WorkflowInstancesController(
         if (instance == null)
             return WorkflowInstanceNotFound;
 
+        if (instance.GetEventDate("Cancel") != null &&
+            EventSuppressionHelper.IsEventActive(
+                "Cancel", instance, modelService.WorkflowDefinitions[instance.WorkflowDefinition]))
+            return Ok(new EffectResult());
+
         var actions = await rightsService.GetAllowedActions(instance, RoleAction.Execute);
         var action = actions.FirstOrDefault(a => a.Name == "Cancel");
         if (action == null)
