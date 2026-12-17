@@ -1,3 +1,4 @@
+using System.Globalization;
 using UvA.Workflow.Tools;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -9,7 +10,7 @@ namespace UvA.Workflow.Expressions;
 /// </summary>
 public sealed record RelatedCountExpression(string ReferenceProperty, Condition Where) : Expression
 {
-    public override object? Execute(ObjectContext context) =>
+    public override object? Execute(ObjectContext context, CultureInfo? culture = null) =>
         RelatedInstanceEvaluator.CountMatches(context, ReferenceProperty, Where);
 
     public override IEnumerable<Lookup> Properties =>
