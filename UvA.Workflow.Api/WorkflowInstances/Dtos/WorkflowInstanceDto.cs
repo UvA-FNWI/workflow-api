@@ -132,7 +132,7 @@ public record ActionDto(
             ),
             RoleAction.Execute => new(
                 ActionType.Execute,
-                action.Action.Label ?? action.Action.Name ?? "Action",
+                action.DisplayLabel ?? action.Action.Label ?? action.Action.Name ?? "Action",
                 Name: action.Action.Name,
                 Mail: action.Mail
             ),

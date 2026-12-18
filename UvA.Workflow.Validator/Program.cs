@@ -12,7 +12,14 @@ if (!Directory.Exists(fullPath))
 
 try
 {
-    _ = new ModelParser(new FileSystemProvider(fullPath));
+    var parser = new ModelParser(new FileSystemProvider(fullPath));
+    if (parser.TemplateErrors.Count > 0)
+    {
+        foreach (var error in parser.TemplateErrors)
+            Console.Error.WriteLine(error);
+        return 1;
+    }
+
     Console.WriteLine("Config is valid.");
     return 0;
 }
