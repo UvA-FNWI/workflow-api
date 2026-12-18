@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Serilog;
 using UvA.Workflow.Assessments;
+using UvA.Workflow.Expressions;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -64,7 +66,17 @@ public partial class FormPreviewService(
                                                       !answers.ContainsKey(q.Name) && q.DataType != DataType.File &&
                                                       CanAccess(q)))
         {
-            var value = question.DefaultExpression!.Execute(form.GetContext(context));
+            object? value;
+            try
+            {
+                value = question.DefaultExpression!.Execute(form.GetContext(context));
+            }
+            catch (TemplateException ex)
+            {
+                Log.Warning(ex, "Failed to preview default for {Form}.{Question}", formName, question.Name);
+                continue;
+            }
+
             snapshot.SetProperty(
                 ConvertInput(
                     value == null ? null : JsonSerializer.SerializeToElement(value, AnswerConversionService.Options),

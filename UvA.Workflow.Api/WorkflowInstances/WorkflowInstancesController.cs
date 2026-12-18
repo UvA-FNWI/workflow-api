@@ -214,7 +214,7 @@ public class WorkflowInstancesController(
         var definition = reference.WorkflowDefinition;
         return Ok(insts.Select(i => new ChoiceDto(
             i.Id,
-            definition.InstanceTitleTemplate?.Execute(modelService.CreateContext(i)) ?? "nameless",
+            definition.InstanceTitleTemplate?.Apply(modelService.CreateContext(i)) ?? "nameless",
             null,
             null)));
     }

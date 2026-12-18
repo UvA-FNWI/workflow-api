@@ -39,18 +39,18 @@ public class MailBuilder(
             ? "nl"
             : "en";
 
-        var subject = resolvedMail.SubjectTemplate?.Apply(context).ForLanguage(language) ?? "";
+        var subject = resolvedMail.SubjectTemplate?.Execute(context).ForLanguage(language) ?? "";
 
         if (!environment.IsProduction())
             subject = $"[{workerOptions.Value.WorkerGroup}] {subject}";
 
-        var bodyMarkdown = resolvedMail.BodyTemplate?.Apply(context).ForLanguage(language) ?? "";
+        var bodyMarkdown = resolvedMail.BodyTemplate?.Execute(context).ForLanguage(language) ?? "";
 
         var htmlBody = MarkdownRenderer.ToHtml(bodyMarkdown);
 
         var buttons = resolvedMail.Buttons
             .Select(b => new MailButton(
-                b.LabelTemplate.Apply(context).ForLanguage(language),
+                b.LabelTemplate.Execute(context).ForLanguage(language),
                 b.UrlTemplate.Execute(context),
                 Enum.Parse<MailButtonIntent>(b.IntentTemplate.Execute(context), ignoreCase: true)))
             .Where(b => !string.IsNullOrWhiteSpace(b.Url))
