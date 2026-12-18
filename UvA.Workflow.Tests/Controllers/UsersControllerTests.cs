@@ -691,6 +691,19 @@ public class UsersControllerTests : ControllerTestsBase
         _userServiceMock.Verify(s => s.FindUsers("student", false, scope, _ct), Times.Once);
     }
 
+    [Fact]
+    public async Task Users_Find_ReturnsServiceUnavailableWhenDirectoryIsDown()
+    {
+        _userServiceMock.Setup(s => s.FindUsers("emp", true, new UserSearchScope(true, false), _ct))
+            .ThrowsAsync(new DirectoryUnavailableException());
+        var controller = BuildControllerWithRoles(["Student"]);
+
+        var result = await controller.Find("emp", includeExternalUsers: true, ct: _ct);
+
+        var objectResult = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+    }
+
     private UsersController BuildControllerWithRoles(
         string[] roles)
     {

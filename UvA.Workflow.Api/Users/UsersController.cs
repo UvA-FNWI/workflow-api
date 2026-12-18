@@ -157,11 +157,18 @@ public class UsersController(
         [FromQuery] bool? includeEmployees = null, [FromQuery] bool? includeStudents = null,
         CancellationToken ct = default)
     {
-        // TODO(DN-4008) Temporary restriction until we confirm who should be able to search for students and through which paths.
-        var canIncludeStudents = includeStudents == true && await rightsService.Can(RoleAction.ImpersonateRoles);
-        var scope = new UserSearchScope(includeEmployees ?? true, canIncludeStudents);
-        var searchResults = await userService.FindUsers(query, includeExternalUsers, scope, ct);
-        return Ok(searchResults.Select(UserSearchResultDto.Create));
+        try
+        {
+            // TODO(DN-4008) Temporary restriction until we confirm who should be able to search for students and through which paths.
+            var canIncludeStudents = includeStudents == true && await rightsService.Can(RoleAction.ImpersonateRoles);
+            var scope = new UserSearchScope(includeEmployees ?? true, canIncludeStudents);
+            var searchResults = await userService.FindUsers(query, includeExternalUsers, scope, ct);
+            return Ok(searchResults.Select(UserSearchResultDto.Create));
+        }
+        catch (DirectoryUnavailableException)
+        {
+            return DirectoryUnavailable;
+        }
     }
 
     /// <summary>

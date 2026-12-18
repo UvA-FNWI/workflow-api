@@ -167,6 +167,22 @@ public class AnswersControllerTests : ControllerTestsBase
         Assert.True(selected.IsExternal);
     }
 
+    [Fact]
+    public async Task Answers_UserSearch_ReturnsServiceUnavailableWhenDirectoryIsDown()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Student"], "Start");
+        var reviewer = Assert.IsType<UserPropertyDefinition>(_modelService.GetProperty(instance, "Reviewer"));
+        reviewer.UserSources = [new DataNoseUserSource()];
+        var search = new UserSourceResolver(_userServiceMock.Object, _instanceService, _modelService);
+        _userServiceMock.Setup(service => service.FindUsers("emp", It.IsAny<bool>(), It.IsAny<UserSearchScope?>(), _ct))
+            .ThrowsAsync(new DirectoryUnavailableException());
+
+        var result = await controller.SearchQuestionUsers(instance.Id, "Start", "Reviewer", "emp", search, _ct);
+
+        var objectResult = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+    }
+
     [Theory]
     [InlineData("0123456", false)]
     [InlineData("employee", true)]
