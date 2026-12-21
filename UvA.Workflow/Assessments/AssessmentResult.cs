@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.WorkflowModel;
 
@@ -49,20 +48,21 @@ public class PageResult : INamed
     public decimal Sum { get; set; }
 
     /// <summary>
-    /// The outcome of a page without graded questions that only has choices with a value, such as pass/fail
+    /// The pass/fail outcome of a page without graded questions. A pass/fail question has exactly two options
+    /// with a value: one of 5.5 or higher (pass) and one below (fail)
     /// </summary>
-    public PageChoiceResult? Choice { get; set; }
+    public PassFailResult? PassFail { get; set; }
 }
 
-public class PageChoiceResult
+public class PassFailResult
 {
     /// <summary>
-    /// Internal name of the chosen option
+    /// Internal name of the chosen option, e.g. Pass or Fail
     /// </summary>
     public string Name { get; set; } = null!;
 
     /// <summary>
-    /// Text of the chosen option
+    /// Text of the chosen option as configured in the value set, e.g. Voldaan
     /// </summary>
     public BilingualString Text { get; set; } = null!;
 

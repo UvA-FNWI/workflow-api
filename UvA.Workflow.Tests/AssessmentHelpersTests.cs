@@ -151,10 +151,10 @@ public class AssessmentHelpersTests
         return (form, new ObjectContext(dict));
     }
 
-    private static PageResult ChoicePage(string name, string choice, bool passed) => new()
+    private static PageResult PassFailPage(string name, string choice, bool passed) => new()
     {
         Name = name,
-        Choice = new PageChoiceResult { Name = choice, Text = choice, Passed = passed }
+        PassFail = new PassFailResult { Name = choice, Text = choice, Passed = passed }
     };
 
     [Fact]
@@ -598,10 +598,10 @@ public class AssessmentHelpersTests
         Assert.Equal(25m, allQuestions.Single(q => q.Name == "Clarity").Percentage); // 1/4 * 100
     }
 
-    // ─── Choice-only pages ────────────────────────────────────────────────────
+    // ─── Pass/fail pages ────────────────────────────────────────────────────
 
     [Fact]
-    public void CalculateSourceResult_ChoiceOnlyPage_ReturnsChosenOption()
+    public void CalculateSourceResult_PassFailPage_ReturnsChosenOption()
     {
         var (form, context) = CreateChoiceContext("assessor",
             ("Ethics", [("Conduct", PassFailChoices, null, "Pass")]));
@@ -609,17 +609,17 @@ public class AssessmentHelpersTests
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
         Assert.Equal("Ethics", page.Name);
-        Assert.NotNull(page.Choice);
-        Assert.Equal("Pass", page.Choice.Name);
-        Assert.Equal("Voldaan", page.Choice.Text.Nl);
-        Assert.True(page.Choice.Passed);
-        Assert.Equal(["Conduct"], page.Choice.QuestionNames);
+        Assert.NotNull(page.PassFail);
+        Assert.Equal("Pass", page.PassFail.Name);
+        Assert.Equal("Voldaan", page.PassFail.Text.Nl);
+        Assert.True(page.PassFail.Passed);
+        Assert.Equal(["Conduct"], page.PassFail.QuestionNames);
         Assert.Null(page.WeightedAverage);
         Assert.Empty(page.QuestionResults);
     }
 
     [Fact]
-    public void CalculateSourceResult_ChoiceOnlyPage_SkipsQuestionsWithUnmetCondition()
+    public void CalculateSourceResult_PassFailPage_SkipsQuestionsWithUnmetCondition()
     {
         var (form, context) = CreateChoiceContext("assessor",
             ("Ethics", [("Conduct", PassFailChoices, null, "Pass"), ("Data", PassFailChoices, null, null)]));
@@ -630,8 +630,8 @@ public class AssessmentHelpersTests
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
-        Assert.Equal("Pass", page.Choice!.Name);
-        Assert.Equal(["Conduct"], page.Choice.QuestionNames);
+        Assert.Equal("Pass", page.PassFail!.Name);
+        Assert.Equal(["Conduct"], page.PassFail.QuestionNames);
     }
 
     [Fact]
@@ -643,25 +643,25 @@ public class AssessmentHelpersTests
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
-        Assert.Equal("Fail", page.Choice!.Text.En);
-        Assert.Equal("Fail", page.Choice.Text.Nl);
-        Assert.False(page.Choice.Passed);
+        Assert.Equal("Fail", page.PassFail!.Text.En);
+        Assert.Equal("Fail", page.PassFail.Text.Nl);
+        Assert.False(page.PassFail.Passed);
     }
 
     [Fact]
-    public void CalculateSourceResult_ChoiceOnlyPage_MultipleQuestions_FailsWhenOneFails()
+    public void CalculateSourceResult_PassFailPage_MultipleQuestions_FailsWhenOneFails()
     {
         var (form, context) = CreateChoiceContext("assessor",
             ("Ethics", [("Conduct", PassFailChoices, null, "Pass"), ("Data", PassFailChoices, null, "Fail")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
-        Assert.Equal("Fail", page.Choice!.Name);
-        Assert.False(page.Choice.Passed);
+        Assert.Equal("Fail", page.PassFail!.Name);
+        Assert.False(page.PassFail.Passed);
     }
 
     [Fact]
-    public void CalculateSourceResult_ChoiceOnlyPage_Unanswered_HasNoChoice()
+    public void CalculateSourceResult_PassFailPage_Unanswered_HasNoPassFail()
     {
         var (form, context) = CreateChoiceContext("assessor",
             ("Ethics", [("Conduct", PassFailChoices, null, "Pass"), ("Data", PassFailChoices, null, null)]));
@@ -669,7 +669,7 @@ public class AssessmentHelpersTests
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
         Assert.Equal("Ethics", page.Name);
-        Assert.Null(page.Choice);
+        Assert.Null(page.PassFail);
         Assert.Null(page.WeightedAverage);
         Assert.Equal(0m, page.Sum);
     }
@@ -686,8 +686,49 @@ public class AssessmentHelpersTests
         Assert.Empty(result.PageResults);
     }
 
+    [Theory]
+    [InlineData(new[] { 9.0, 7.0, 6.0, 1.0 })]
+    [InlineData(new[] { 6.0, 12.0 })]
+    [InlineData(new[] { 5.0, 1.0 })]
+    [InlineData(new[] { 10.0, 6.0, 1.0 })]
+    public void CalculateSourceResult_ChoiceThatIsNotPassFail_HasNoResult(double[] values)
+    {
+        var choices = values.Select((value, i) => new Choice { Name = $"Option{i}", Value = value }).ToList();
+        var (form, context) = CreateChoiceContext("assessor",
+            ("Scale", [("Scale", choices, null, "Option0")]));
+
+        var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
+
+        Assert.Empty(result.PageResults);
+    }
+
     [Fact]
-    public void CalculateSourceResult_ChoiceOnlyPage_DoesNotChangeGradedResults()
+    public void CalculateSourceResult_PassFailWithOptionWithoutValue_HasNoResult()
+    {
+        List<Choice> choices = [new() { Name = "Pass", Value = 6 }, new() { Name = "Unknown" }];
+        var (form, context) = CreateChoiceContext("assessor",
+            ("Ethics", [("Conduct", choices, null, "Pass")]));
+
+        var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
+
+        Assert.Empty(result.PageResults);
+    }
+
+    [Fact]
+    public void CalculateSourceResult_PassFailWithOtherValues_UsesThreshold()
+    {
+        List<Choice> choices = [new() { Name = "Yes", Value = 10 }, new() { Name = "No", Value = 0 }];
+        var (form, context) = CreateChoiceContext("assessor",
+            ("Component", [("Component", choices, null, "No")]));
+
+        var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
+
+        Assert.Equal("No", page.PassFail!.Name);
+        Assert.False(page.PassFail.Passed);
+    }
+
+    [Fact]
+    public void CalculateSourceResult_PassFailPage_DoesNotChangeGradedResults()
     {
         var (form, context) = CreateChoiceContext("assessor",
             ("Report", [("Quality", null, 2m, 8.0), ("Depth", null, 1m, 5.0)]),
@@ -697,63 +738,63 @@ public class AssessmentHelpersTests
 
         Assert.Equal(2, result.PageResults.Count);
         var report = result.PageResults.Single(p => p.Name == "Report");
-        Assert.Null(report.Choice);
+        Assert.Null(report.PassFail);
         Assert.Equal(7m, report.WeightedAverage);
         Assert.Equal(7m, result.WeightedAverage);
     }
 
     [Fact]
-    public void CalculateSourceResult_GradedChoiceQuestion_IsNotAChoicePage()
+    public void CalculateSourceResult_GradedChoiceQuestion_IsNotAPassFailPage()
     {
         var (form, context) = CreateChoiceContext("assessor",
             ("Report", [("Quality", PassFailChoices, 1m, "Pass")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
-        Assert.Null(page.Choice);
+        Assert.Null(page.PassFail);
         Assert.Equal(6m, page.WeightedAverage);
     }
 
     [Fact]
-    public void CalculateCombined_ChoicePage_PassesOnlyWhenAllSourcesPass()
+    public void CalculateCombined_PassFailPage_PassesOnlyWhenAllSourcesPass()
     {
-        var first = new SourceResult { Name = "first", PageResults = [ChoicePage("Ethics", "Pass", true)] };
-        var second = new SourceResult { Name = "second", PageResults = [ChoicePage("Ethics", "Pass", true)] };
+        var first = new SourceResult { Name = "first", PageResults = [PassFailPage("Ethics", "Pass", true)] };
+        var second = new SourceResult { Name = "second", PageResults = [PassFailPage("Ethics", "Pass", true)] };
 
         var result = AssessmentHelpers.CalculateCombined(PartConfig(("first", 1), ("second", 1)), [first, second]);
 
         var page = Assert.Single(result.PageResults);
-        Assert.True(page.Choice!.Passed);
-        Assert.Equal("Pass", page.Choice.Name);
+        Assert.True(page.PassFail!.Passed);
+        Assert.Equal("Pass", page.PassFail.Name);
     }
 
     [Fact]
-    public void CalculateCombined_ChoicePage_FailsWhenOneSourceFails()
+    public void CalculateCombined_PassFailPage_FailsWhenOneSourceFails()
     {
-        var first = new SourceResult { Name = "first", PageResults = [ChoicePage("Ethics", "Pass", true)] };
-        var second = new SourceResult { Name = "second", PageResults = [ChoicePage("Ethics", "Fail", false)] };
+        var first = new SourceResult { Name = "first", PageResults = [PassFailPage("Ethics", "Pass", true)] };
+        var second = new SourceResult { Name = "second", PageResults = [PassFailPage("Ethics", "Fail", false)] };
 
         var result = AssessmentHelpers.CalculateCombined(PartConfig(("first", 1), ("second", 1)), [first, second]);
 
         var page = Assert.Single(result.PageResults);
-        Assert.False(page.Choice!.Passed);
-        Assert.Equal("Fail", page.Choice.Name);
+        Assert.False(page.PassFail!.Passed);
+        Assert.Equal("Fail", page.PassFail.Name);
     }
 
     [Fact]
-    public void CalculateCombined_ChoicePage_HasNoChoiceWhileOneSourceHasNotAnswered()
+    public void CalculateCombined_PassFailPage_HasNoPassFailWhileOneSourceHasNotAnswered()
     {
-        var first = new SourceResult { Name = "first", PageResults = [ChoicePage("Ethics", "Pass", true)] };
+        var first = new SourceResult { Name = "first", PageResults = [PassFailPage("Ethics", "Pass", true)] };
         var second = new SourceResult { Name = "second", PageResults = [new PageResult { Name = "Ethics" }] };
 
         var result = AssessmentHelpers.CalculateCombined(PartConfig(("first", 1), ("second", 1)), [first, second]);
 
         var page = Assert.Single(result.PageResults);
-        Assert.Null(page.Choice);
+        Assert.Null(page.PassFail);
     }
 
     [Fact]
-    public void CalculateSourceResult_UnansweredChoicePage_KeepsCombinedEmpty()
+    public void CalculateSourceResult_UnansweredPassFailPage_KeepsCombinedEmpty()
     {
         var (firstForm, firstContext) = CreateChoiceContext("first",
             ("Ethics", [("Conduct", PassFailChoices, null, "Pass")]));
@@ -764,19 +805,19 @@ public class AssessmentHelpersTests
 
         var result = AssessmentHelpers.CalculateCombined(PartConfig(("first", 1), ("second", 1)), [first, second]);
 
-        Assert.Null(Assert.Single(result.PageResults).Choice);
+        Assert.Null(Assert.Single(result.PageResults).PassFail);
     }
 
     [Fact]
-    public void CalculateCombined_ChoicePageOfOneSource_UsesThatSourcesChoice()
+    public void CalculateCombined_PassFailPageOfOneSource_UsesThatSourcesChoice()
     {
-        var first = new SourceResult { Name = "first", PageResults = [ChoicePage("Ethics", "Fail", false)] };
+        var first = new SourceResult { Name = "first", PageResults = [PassFailPage("Ethics", "Fail", false)] };
         var second = new SourceResult { Name = "second", PageResults = [] };
 
         var result = AssessmentHelpers.CalculateCombined(PartConfig(("first", 1), ("second", 1)), [first, second]);
 
         var page = Assert.Single(result.PageResults);
-        Assert.Equal("Fail", page.Choice!.Name);
+        Assert.Equal("Fail", page.PassFail!.Name);
     }
 
 

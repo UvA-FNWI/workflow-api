@@ -146,7 +146,7 @@ public static class AssessmentHelpers
                                     Weight = question.Weight,
                                     Percentage = question.Percentage
                                 }).ToList(),
-                            Choice = CombineChoices(results.Select(entry => entry.Page.Choice).ToArray())
+                            PassFail = CombinePassFail(results.Select(entry => entry.Page.PassFail).ToArray())
                         };
                     }).ToList()
                 : [],
@@ -178,7 +178,7 @@ public static class AssessmentHelpers
             .Select(page =>
             {
                 if (!page.Questions.OfType<WeightedPropertyDefinition>().Any(field => field.Calculation != null))
-                    return CalculateChoicePageResult(page, form, context);
+                    return CalculatePassFailPageResult(page, form, context);
 
                 var questions = page.Questions
                     .OfType<WeightedPropertyDefinition>()
@@ -228,11 +228,11 @@ public static class AssessmentHelpers
         };
     }
 
-    private static PageResult? CalculateChoicePageResult(Page page, Form form, ObjectContext context)
+    private static PageResult? CalculatePassFailPageResult(Page page, Form form, ObjectContext context)
     {
         var questions = page.Questions
             .OfType<ChoicePropertyDefinition>()
-            .Where(field => field.Values?.Any(v => v.Value != null) == true)
+            .Where(IsPassFail)
             .Where(field => field.Condition.IsMet(context))
             .ToArray();
         if (questions.Length == 0) return null;
@@ -244,14 +244,14 @@ public static class AssessmentHelpers
                 : field.Name) as string;
             return field.Values!.FirstOrDefault(v => v.Name == answer);
         }).ToArray();
-        if (chosen.Any(choice => choice?.Value == null))
+        if (chosen.Any(choice => choice == null))
             return new PageResult { Name = page.Name };
 
         var outcome = chosen.FirstOrDefault(choice => !IsPass(choice!)) ?? chosen[0]!;
         return new PageResult
         {
             Name = page.Name,
-            Choice = new PageChoiceResult
+            PassFail = new PassFailResult
             {
                 Name = outcome.Name,
                 Text = outcome.Text ?? outcome.Name,
@@ -261,12 +261,17 @@ public static class AssessmentHelpers
         };
     }
 
+    private static bool IsPassFail(ChoicePropertyDefinition field) =>
+        field.Values is { Count: 2 } values
+        && values.All(v => v.Value != null)
+        && values.Count(IsPass) == 1;
+
     private static bool IsPass(Choice choice) => (decimal)choice.Value!.Value >= PassThreshold;
 
-    private static PageChoiceResult? CombineChoices(IReadOnlyCollection<PageChoiceResult?> choices) =>
-        choices.Count == 0 || choices.Any(choice => choice == null)
+    private static PassFailResult? CombinePassFail(IReadOnlyCollection<PassFailResult?> results) =>
+        results.Count == 0 || results.Any(result => result == null)
             ? null
-            : choices.FirstOrDefault(choice => !choice!.Passed) ?? choices.First();
+            : results.FirstOrDefault(result => !result!.Passed) ?? results.First();
 
     private static decimal CalculatePageSum(ICollection<QuestionResult> results) =>
         results

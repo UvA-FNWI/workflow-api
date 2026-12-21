@@ -200,7 +200,7 @@ public class HiddenAssessmentTests : ControllerTestsBase
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ChoiceResults_AreOnlyReturnedWhenTheQuestionIsVisible(bool granted)
+    public async Task PassFailResults_AreOnlyReturnedWhenTheQuestionIsVisible(bool granted)
     {
         var (controller, instance, viewer) = Build(false, false);
         var definition = _modelService.WorkflowDefinitions["Assessment-PP"];
@@ -235,7 +235,7 @@ public class HiddenAssessmentTests : ControllerTestsBase
         foreach (var result in part.SourceResults.Append(part.Combined!))
         {
             var page = Assert.Single(result.PageResults, p => p.Name == "Ethics");
-            Assert.Equal(granted, page.Choice != null);
+            Assert.Equal(granted, page.PassFail != null);
         }
     }
 
