@@ -1,12 +1,32 @@
 using MongoDB.Bson;
 using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.Tools;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.Tests;
 
 public class ValueConditionTests
 {
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void UserEqualityValidation_ComparesUserIds(bool sameUser, bool expected)
+    {
+        var context = new ObjectContext(new Dictionary<Lookup, object?>
+        {
+            ["EthicalReviewer"] = new InstanceUser { Id = sameUser ? "user-1" : "user-2" },
+            ["Supervisor"] = new InstanceUser { Id = "user-1" }
+        });
+        var validation = new Condition
+        {
+            Not = true,
+            Value = new Value { Property = "EthicalReviewer", Equal = "Supervisor" }
+        };
+
+        Assert.Equal(expected, validation.IsMet(context));
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("", true)]

@@ -401,6 +401,106 @@ public class JobsControllerTests : ControllerTestsBase
         Assert.Equal(StatusCodes.Status404NotFound, objectResult.StatusCode);
     }
 
+    [Theory]
+    [InlineData(false, "Yes", false, JobStatus.Completed, JobStatus.Completed, JobStatus.Skipped, 1)]
+    [InlineData(false, "No", false, JobStatus.Completed, JobStatus.Skipped, JobStatus.Completed, 1)]
+    [InlineData(false, "Neither", false, JobStatus.Skipped, JobStatus.Skipped, JobStatus.Skipped, 0)]
+    [InlineData(false, "Yes", true, JobStatus.Failed, JobStatus.Failed, JobStatus.Skipped, 1)]
+    [InlineData(true, "Neither", false, JobStatus.Skipped, JobStatus.Skipped, JobStatus.Skipped, 0)]
+    public async Task ConditionalMailJobs_RecordStepAndJobStatuses(
+        bool delayed,
+        string title,
+        bool failMail,
+        JobStatus expectedJobStatus,
+        JobStatus expectedYesStatus,
+        JobStatus expectedNoStatus,
+        int expectedMailAttempts)
+    {
+        var instance = new WorkflowInstanceBuilder()
+            .With(workflowDefinition: "Project", currentStep: "Start", id: InstanceId)
+            .WithProperties(("Title", b => b.Value(delayed ? "Yes" : title)))
+            .Build();
+
+        MockInstance(instance);
+        MockEmptyRelatedInstanceLookups();
+        MockEmptyEventLog(instance);
+        _userRepoMock.Setup(r => r.GetById(UnitTestsHelpers.AdminUser.Id, _ct))
+            .ReturnsAsync(UnitTestsHelpers.AdminUser);
+
+        var yesEffect = new Effect
+        {
+            Condition = new Condition
+            {
+                Value = new Value { Property = "Title", Equal = "=Yes" }
+            },
+            SendMail = new Email { EmailKey = "YesMail" },
+            Delay = delayed ? "1m" : null
+        };
+        var noEffect = new Effect
+        {
+            Condition = new Condition
+            {
+                Value = new Value { Property = "Title", Equal = "=No" }
+            },
+            SendMail = new Email { EmailKey = "NoMail" },
+            Delay = delayed ? "1m" : null
+        };
+
+        var form = _modelService.WorkflowDefinitions["Project"].Forms.Single(f => f.Name == "Start");
+        form.OnSubmit = [yesEffect, noEffect];
+
+        var jobs = new List<Job>();
+        _jobRepositoryMock.Setup(r => r.Add(It.IsAny<Job>(), _ct))
+            .Callback<Job, CancellationToken>((job, _) => jobs.Add(job))
+            .Returns(Task.CompletedTask);
+        _jobRepositoryMock.Setup(r => r.Update(It.IsAny<Job>(), _ct))
+            .Returns(Task.CompletedTask);
+
+        var mailAttempts = 0;
+        _mailServiceMock.Setup(m => m.Send(It.IsAny<MailMessage>(), _ct))
+            .Returns((MailMessage mail, CancellationToken _) =>
+            {
+                mailAttempts++;
+                if (failMail)
+                    throw new InvalidOperationException("Mail provider unavailable");
+
+                return Task.FromResult(new MailDispatchResult(mail.To, [], []));
+            });
+
+        var input = new JobInput(new MailMessage("Subject", "Body")
+        {
+            To = [new MailRecipient("recipient@example.nl")]
+        });
+
+        await _jobService.CreateAndRunJob(
+            instance, JobSource.Submit, form.Name, form.OnSubmit,
+            UnitTestsHelpers.AdminUser, input, _ct);
+
+        var job = Assert.Single(jobs);
+        if (delayed)
+        {
+            Assert.Equal(JobStatus.Pending, job.Status);
+            Assert.All(job.Steps, step => Assert.Equal(JobStatus.Pending, step.Status));
+
+            instance.Properties["Title"] = new BsonString(title);
+            await _jobService.RunJob(job, _ct);
+        }
+
+        Assert.Equal(expectedJobStatus, job.Status);
+        Assert.NotNull(job.ExecutedOn);
+        Assert.Equal(expectedYesStatus, job.Steps.Single(s => s.Identifier == yesEffect.Identifier).Status);
+        Assert.Equal(expectedNoStatus, job.Steps.Single(s => s.Identifier == noEffect.Identifier).Status);
+        Assert.Equal(expectedMailAttempts, mailAttempts);
+        _jobRepositoryMock.Verify(r => r.Update(job, _ct), Times.AtLeastOnce);
+
+        var dto = JobDto.Create(job, null, canRun: true);
+        Assert.Equal(expectedJobStatus, dto.Status);
+        Assert.Equal(expectedYesStatus.ToString(),
+            dto.Steps.Single(s => s.Identifier == yesEffect.Identifier).Status);
+        Assert.Equal(expectedNoStatus.ToString(),
+            dto.Steps.Single(s => s.Identifier == noEffect.Identifier).Status);
+    }
+
     private static Job CreateJob() => new()
     {
         Id = JobId,
