@@ -394,7 +394,7 @@ public class EffectService(
         foreach (var header in service.Headers)
             client.DefaultRequestHeaders.Add(header.Key, Template.Create(header.Value).Apply(optionContext));
 
-        var missingInputs = inputs.GetMissingInputs(context);
+        var (requestContext, missingInputs) = inputs.Resolve(context);
 
         if (missingInputs.Count > 0)
         {
@@ -402,7 +402,6 @@ public class EffectService(
                 $"Service call {serviceCall.Service}.{serviceCall.Operation} has unresolved inputs: {string.Join(", ", missingInputs)}");
         }
 
-        var requestContext = inputs.CreateRequestContext(context);
         var request = new HttpRequestMessage(new HttpMethod(operation.Method),
             Template.Create(operation.Url).Apply(requestContext));
         request.Content = await BuildRequestContent(operation, requestContext, ct);
