@@ -133,7 +133,8 @@ public enum ColumnType
 {
     Normal,
     CurrentStep,
-    RelatedUsers
+    RelatedUsers,
+    WorkflowType
 }
 
 public class Column : Field

@@ -258,7 +258,13 @@ public class Value : IConditionPart
         if (EqualExpression != null && prop is string[] array)
             return array.Length == 1 && Equals(EqualExpression.Execute(context), array[0]);
         if (EqualExpression != null)
-            return Equals(EqualExpression.Execute(context), prop);
+        {
+            var expected = EqualExpression.Execute(context);
+            return prop is InstanceUser actualUser && expected is InstanceUser expectedUser
+                ? actualUser.Id == expectedUser.Id
+                : Equals(expected, prop);
+        }
+
         if (LessThanExpression != null)
             return Compare(prop, LessThanExpression.Execute(context)) < 0;
         if (LessThanOrEqualExpression != null)

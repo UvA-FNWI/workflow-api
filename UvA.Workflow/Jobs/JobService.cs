@@ -195,7 +195,11 @@ public class JobService(
                 return result;
             }
 
-            if (!effect.Condition.IsMet(context)) continue;
+            if (!effect.Condition.IsMet(context))
+            {
+                step.Status = JobStatus.Skipped;
+                continue;
+            }
 
             try
             {
@@ -219,7 +223,13 @@ public class JobService(
         }
 
         if (job.Status != JobStatus.Failed)
-            job.Status = JobStatus.Completed;
+        {
+            var allStepsSkipped = job.Steps.Count > 0 && job.Steps.All(s => s.Status == JobStatus.Skipped);
+            job.Status = allStepsSkipped
+                ? JobStatus.Skipped
+                : JobStatus.Completed;
+        }
+
         job.ExecutedOn = DateTime.Now;
         return result;
     }

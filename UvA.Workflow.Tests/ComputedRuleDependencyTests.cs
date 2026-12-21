@@ -49,6 +49,38 @@ public class ComputedRuleDependencyTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StepProgression_SkipsAnUnresolvedReferenceOnAnUnrelatedLaterStep(bool withAlongside)
+    {
+        var (model, repository, instance, _) = Create();
+        var definition = model.WorkflowDefinitions[instance.WorkflowDefinition];
+        var start = new Step { Name = "Start" };
+        definition.Steps.Insert(0, start);
+        definition.AllSteps.Add(start);
+        if (withAlongside)
+        {
+            definition.Steps.Last().Ends = new Condition { Event = "CheckpointReached" };
+            instance.RecordEvent("CheckpointReached");
+            var survey = new Step { Name = "Survey", Mode = StepMode.Optional };
+            definition.Steps.Add(survey);
+            definition.AllSteps.Add(survey);
+        }
+
+        repository.Setup(r => r.GetAllById(It.IsAny<string[]>(),
+            It.IsAny<Dictionary<string, string>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        var service = new InstanceService(repository.Object, model, null!, null!, null!,
+            new WorkflowContextEnricher(repository.Object, model, null!),
+            UvA.Workflow.Tests.Helpers.UnitTestsHelpers.CreateStateResolver(model, repository.Object));
+
+        await service.UpdateCurrentStep(instance, default);
+
+        Assert.Equal("Start", instance.CurrentStep);
+        var context = await service.CreateContext(instance, definition.PermissionAndStepLookups);
+        Assert.Equal(withAlongside ? ["Start", "Survey"] : new[] { "Start" }, model.GetActiveSteps(instance, context));
+    }
+
+    [Theory]
     [InlineData(2000, false)]
     [InlineData(2999, true)]
     public async Task HardDeadline_LoadsReferenceDateBeforeCheckingPermissions(int year, bool allowed)

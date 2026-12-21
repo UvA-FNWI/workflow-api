@@ -10,6 +10,8 @@ namespace UvA.Workflow.WorkflowModel;
 /// </summary>
 public partial class WorkflowDefinition : INamed, IDeclaredKeys
 {
+    public static IReadOnlyList<string> SupportedLanguages { get; } = Array.AsReadOnly<string>(["en", "nl"]);
+
     [YamlIgnore] public HashSet<string> DeclaredKeys { get; set; } = new();
 
     /// <summary>
@@ -33,6 +35,14 @@ public partial class WorkflowDefinition : INamed, IDeclaredKeys
     /// Localized description of the entity type
     /// </summary>
     public BilingualString? Description { get; set; }
+
+    /// <summary>
+    /// Languages for workflow text. Omit to inherit from the parent or default to English and Dutch.
+    /// </summary>
+    public string[]? Languages { get; set; }
+
+    [YamlIgnore]
+    public IReadOnlyList<string> EffectiveLanguages => Languages ?? Parent?.EffectiveLanguages ?? SupportedLanguages;
 
     /// <summary>
     /// Integer indicating the tab order in the instance page
