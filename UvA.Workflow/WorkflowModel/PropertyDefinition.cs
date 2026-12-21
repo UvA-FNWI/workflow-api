@@ -312,6 +312,7 @@ public enum CalculationType
 {
     Average,
     Sum,
+    PassFail,
 }
 
 public class CalculationSettings
@@ -324,6 +325,9 @@ public class CalculationSettings
     /// <summary>
     /// Determines how this field is used in the calculation. For Average, set a weight to use it in a weighted average.
     /// For Sum, the weight is ignored.
+    /// For PassFail, the page shows the chosen option instead of a grade; it fails when any PassFail question on the page
+    /// fails. Only for a choice question whose value set has exactly two options with a value: one of 5.5 or higher
+    /// (pass) and one below (fail). Do not set a weight, and do not mix it with graded questions on the same page.
     /// </summary>
     public CalculationType Type { get; set; }
 }

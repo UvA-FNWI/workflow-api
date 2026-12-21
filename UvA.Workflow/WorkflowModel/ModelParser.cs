@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Serilog;
+using UvA.Workflow.Assessments;
 using UvA.Workflow.Migrations;
 using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Core;
@@ -353,6 +354,7 @@ public partial class ModelParser
                 EnsureStoredProperty(workflowDefinition, element.Question, $"Form '{form.Name}' question");
             }
 
+            ValidatePassFailPage(ent, form.Name);
             PreProcess(ent.Condition);
         }
 
@@ -366,6 +368,31 @@ public partial class ModelParser
 
         PreProcess(form.OnSubmit);
         PreProcess(form.OnSave);
+    }
+
+    private static void ValidatePassFail(WeightedPropertyDefinition property)
+    {
+        var context = $"Property '{property.Name}' in '{property.ParentType.Name}' has calculation type PassFail";
+        if (property is not ChoicePropertyDefinition choice)
+            throw new Exception($"{context}, but is not a choice property.");
+        if (!AssessmentHelpers.IsPassFailValueSet(choice.Values))
+            throw new Exception(
+                $"{context}, but its value set '{choice.UnderlyingType}' is not pass/fail. It needs exactly two options " +
+                "with a value: one of 5.5 or higher and one below.");
+        if (choice.Calculation!.Weight != null)
+            throw new Exception($"{context} and a weight. Remove the weight: pass/fail questions are not graded.");
+    }
+
+    private static void ValidatePassFailPage(Page page, string formName)
+    {
+        var calculated = page.Questions.OfType<WeightedPropertyDefinition>()
+            .Where(field => field.Calculation != null)
+            .ToArray();
+        if (calculated.Any(AssessmentHelpers.IsPassFailQuestion) &&
+            !calculated.All(AssessmentHelpers.IsPassFailQuestion))
+            throw new Exception(
+                $"Page '{page.Name}' in form {formName} mixes PassFail questions with graded questions. " +
+                "Put them on separate pages.");
     }
 
     private static void ValidatePageElement(PageElement element, string formName)
@@ -827,6 +854,9 @@ public partial class ModelParser
             if (choice.Rubric != null)
                 PreProcess(choice.Rubric, choice);
         }
+
+        if (propertyDefinition is WeightedPropertyDefinition weighted && AssessmentHelpers.IsPassFailQuestion(weighted))
+            ValidatePassFail(weighted);
 
         if (propertyDefinition is WorkflowPropertyDefinition workflow)
             workflow.WorkflowDefinition = WorkflowDefinitions.GetValueOrDefault(workflow.UnderlyingType)

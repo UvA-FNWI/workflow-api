@@ -208,6 +208,7 @@ public class HiddenAssessmentTests : ControllerTestsBase
         {
             Name = "Conduct", Type = "PassFail", ParentType = definition,
             Visibility = PropertyVisibility.Hidden,
+            Calculation = new CalculationSettings { Type = CalculationType.PassFail },
             Values =
             [
                 new() { Name = "Pass", Text = new BilingualString("Pass", "Voldaan"), Value = 6 },

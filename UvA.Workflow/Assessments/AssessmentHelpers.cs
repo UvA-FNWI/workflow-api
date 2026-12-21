@@ -177,7 +177,12 @@ public static class AssessmentHelpers
             .Where(page => string.IsNullOrEmpty(pageName) || page.Name == pageName)
             .Select(page =>
             {
-                if (!page.Questions.OfType<WeightedPropertyDefinition>().Any(field => field.Calculation != null))
+                var calculated = page.Questions.OfType<WeightedPropertyDefinition>()
+                    .Where(field => field.Calculation != null)
+                    .ToArray();
+                if (calculated.Length == 0)
+                    return null;
+                if (calculated.Any(IsPassFailQuestion))
                     return CalculatePassFailPageResult(page, form, context);
 
                 var questions = page.Questions
@@ -232,7 +237,7 @@ public static class AssessmentHelpers
     {
         var questions = page.Questions
             .OfType<ChoicePropertyDefinition>()
-            .Where(IsPassFail)
+            .Where(IsPassFailQuestion)
             .Where(field => field.Condition.IsMet(context))
             .ToArray();
         if (questions.Length == 0) return null;
@@ -261,8 +266,11 @@ public static class AssessmentHelpers
         };
     }
 
-    private static bool IsPassFail(ChoicePropertyDefinition field) =>
-        field.Values is { Count: 2 } values
+    public static bool IsPassFailQuestion(WeightedPropertyDefinition field) =>
+        field.Calculation?.Type == CalculationType.PassFail;
+
+    public static bool IsPassFailValueSet(IReadOnlyCollection<Choice>? values) =>
+        values is { Count: 2 }
         && values.All(v => v.Value != null)
         && values.Count(IsPass) == 1;
 

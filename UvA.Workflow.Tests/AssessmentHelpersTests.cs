@@ -110,9 +110,14 @@ public class AssessmentHelpersTests
         new() { Name = "Fail", Text = new BilingualString("Fail", "Niet voldaan"), Value = 1 }
     ];
 
+    private static readonly CalculationSettings PassFail = new() { Type = CalculationType.PassFail };
+
+    private static CalculationSettings Weighted(decimal weight) => new() { Weight = weight };
+
     private static (Form, ObjectContext) CreateChoiceContext(
         string formName,
-        params (string pageName, (string fieldName, List<Choice>? values, decimal? weight, object? answer)[] questions)
+        params (string pageName, (string fieldName, List<Choice>? values, CalculationSettings? calculation, object?
+            answer)[] questions)
             []
             pages)
     {
@@ -135,7 +140,7 @@ public class AssessmentHelpersTests
                             {
                                 Name = q.fieldName, ParentType = definition, Type = "PassFail", Values = q.values
                             };
-                        if (q.weight != null) propDef.Calculation = new CalculationSettings { Weight = q.weight };
+                        propDef.Calculation = q.calculation;
                         return new PageElement { Question = propDef.Name, QuestionDefinition = propDef };
                     })
                     .ToArray()
@@ -604,7 +609,7 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_PassFailPage_ReturnsChosenOption()
     {
         var (form, context) = CreateChoiceContext("assessor",
-            ("Ethics", [("Conduct", PassFailChoices, null, "Pass")]));
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, "Pass")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
@@ -622,7 +627,7 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_PassFailPage_SkipsQuestionsWithUnmetCondition()
     {
         var (form, context) = CreateChoiceContext("assessor",
-            ("Ethics", [("Conduct", PassFailChoices, null, "Pass"), ("Data", PassFailChoices, null, null)]));
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, "Pass"), ("Data", PassFailChoices, PassFail, null)]));
         form.Pages[0].PageElements[1].QuestionDefinition!.Condition = new Condition
         {
             Value = new Value { Property = "assessor.Conduct", Equal = "=Fail" }
@@ -639,7 +644,7 @@ public class AssessmentHelpersTests
     {
         List<Choice> choices = [new() { Name = "Pass", Value = 6 }, new() { Name = "Fail", Value = 1 }];
         var (form, context) = CreateChoiceContext("assessor",
-            ("Ethics", [("Conduct", choices, null, "Fail")]));
+            ("Ethics", [("Conduct", choices, PassFail, "Fail")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
@@ -652,7 +657,7 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_PassFailPage_MultipleQuestions_FailsWhenOneFails()
     {
         var (form, context) = CreateChoiceContext("assessor",
-            ("Ethics", [("Conduct", PassFailChoices, null, "Pass"), ("Data", PassFailChoices, null, "Fail")]));
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, "Pass"), ("Data", PassFailChoices, PassFail, "Fail")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
@@ -664,7 +669,7 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_PassFailPage_Unanswered_HasNoPassFail()
     {
         var (form, context) = CreateChoiceContext("assessor",
-            ("Ethics", [("Conduct", PassFailChoices, null, "Pass"), ("Data", PassFailChoices, null, null)]));
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, "Pass"), ("Data", PassFailChoices, PassFail, null)]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
@@ -675,11 +680,10 @@ public class AssessmentHelpersTests
     }
 
     [Fact]
-    public void CalculateSourceResult_ChoicesWithoutValues_HaveNoResult()
+    public void CalculateSourceResult_PassFailValueSetWithoutCalculation_HasNoResult()
     {
-        List<Choice> languages = [new() { Name = "En" }, new() { Name = "Nl" }];
         var (form, context) = CreateChoiceContext("assessor",
-            ("Language", [("Language", languages, null, "Nl")]));
+            ("Ethics", [("Conduct", PassFailChoices, null, "Pass")]));
 
         var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
 
@@ -687,31 +691,26 @@ public class AssessmentHelpersTests
     }
 
     [Theory]
-    [InlineData(new[] { 9.0, 7.0, 6.0, 1.0 })]
-    [InlineData(new[] { 6.0, 12.0 })]
-    [InlineData(new[] { 5.0, 1.0 })]
-    [InlineData(new[] { 10.0, 6.0, 1.0 })]
-    public void CalculateSourceResult_ChoiceThatIsNotPassFail_HasNoResult(double[] values)
+    [InlineData(new[] { 6.0, 1.0 }, true)]
+    [InlineData(new[] { 10.0, 0.0 }, true)]
+    [InlineData(new[] { 5.5, 5.0 }, true)]
+    [InlineData(new[] { 9.0, 7.0, 6.0, 1.0 }, false)]
+    [InlineData(new[] { 6.0, 12.0 }, false)]
+    [InlineData(new[] { 5.0, 1.0 }, false)]
+    [InlineData(new[] { 6.0 }, false)]
+    public void IsPassFailValueSet_RequiresOnePassAndOneFail(double[] values, bool expected)
     {
         var choices = values.Select((value, i) => new Choice { Name = $"Option{i}", Value = value }).ToList();
-        var (form, context) = CreateChoiceContext("assessor",
-            ("Scale", [("Scale", choices, null, "Option0")]));
 
-        var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
-
-        Assert.Empty(result.PageResults);
+        Assert.Equal(expected, AssessmentHelpers.IsPassFailValueSet(choices));
     }
 
     [Fact]
-    public void CalculateSourceResult_PassFailWithOptionWithoutValue_HasNoResult()
+    public void IsPassFailValueSet_RejectsOptionWithoutValue()
     {
         List<Choice> choices = [new() { Name = "Pass", Value = 6 }, new() { Name = "Unknown" }];
-        var (form, context) = CreateChoiceContext("assessor",
-            ("Ethics", [("Conduct", choices, null, "Pass")]));
 
-        var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
-
-        Assert.Empty(result.PageResults);
+        Assert.False(AssessmentHelpers.IsPassFailValueSet(choices));
     }
 
     [Fact]
@@ -719,7 +718,7 @@ public class AssessmentHelpersTests
     {
         List<Choice> choices = [new() { Name = "Yes", Value = 10 }, new() { Name = "No", Value = 0 }];
         var (form, context) = CreateChoiceContext("assessor",
-            ("Component", [("Component", choices, null, "No")]));
+            ("Component", [("Component", choices, PassFail, "No")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
@@ -731,8 +730,8 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_PassFailPage_DoesNotChangeGradedResults()
     {
         var (form, context) = CreateChoiceContext("assessor",
-            ("Report", [("Quality", null, 2m, 8.0), ("Depth", null, 1m, 5.0)]),
-            ("Ethics", [("Conduct", PassFailChoices, null, "Fail")]));
+            ("Report", [("Quality", null, Weighted(2m), 8.0), ("Depth", null, Weighted(1m), 5.0)]),
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, "Fail")]));
 
         var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
 
@@ -747,7 +746,7 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_GradedChoiceQuestion_IsNotAPassFailPage()
     {
         var (form, context) = CreateChoiceContext("assessor",
-            ("Report", [("Quality", PassFailChoices, 1m, "Pass")]));
+            ("Report", [("Quality", PassFailChoices, Weighted(1m), "Pass")]));
 
         var page = Assert.Single(AssessmentHelpers.CalculateSourceResult(form, context, pageName: null).PageResults);
 
@@ -797,9 +796,9 @@ public class AssessmentHelpersTests
     public void CalculateSourceResult_UnansweredPassFailPage_KeepsCombinedEmpty()
     {
         var (firstForm, firstContext) = CreateChoiceContext("first",
-            ("Ethics", [("Conduct", PassFailChoices, null, "Pass")]));
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, "Pass")]));
         var (secondForm, secondContext) = CreateChoiceContext("second",
-            ("Ethics", [("Conduct", PassFailChoices, null, null)]));
+            ("Ethics", [("Conduct", PassFailChoices, PassFail, null)]));
         var first = AssessmentHelpers.CalculateSourceResult(firstForm, firstContext, pageName: null);
         var second = AssessmentHelpers.CalculateSourceResult(secondForm, secondContext, pageName: null);
 
