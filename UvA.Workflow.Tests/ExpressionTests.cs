@@ -66,6 +66,23 @@ public class ExpressionTests
     }
 
     [Theory]
+    [InlineData("hello", "Hello")]
+    [InlineData("hELLO", "HELLO")]
+    [InlineData("HELLO", "HELLO")]
+    [InlineData("éclair", "Éclair")]
+    [InlineData("d", "D")]
+    [InlineData("", "")]
+    [InlineData(null, null)]
+    public void Capitalize_UppercasesOnlyTheFirstCharacter(string? input, string? expected)
+    {
+        var expression = ExpressionParser.Parse("capitalize(Name)");
+        var context = new ObjectContext(new Dictionary<Lookup, object?> { ["Name"] = input });
+
+        Assert.Equal(expected, expression.Execute(context));
+        Assert.Equal([new PropertyLookup("Name")], expression.Properties);
+    }
+
+    [Theory]
     [InlineData(null, 0)]
     [InlineData(new string[0], 0)]
     [InlineData(new[] { "a", "b" }, 2)]
