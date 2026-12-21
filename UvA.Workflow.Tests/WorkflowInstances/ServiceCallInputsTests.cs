@@ -1,10 +1,31 @@
 using UvA.Workflow.Tools;
+using UvA.Workflow.Users;
 using UvA.Workflow.WorkflowInstances.ServiceCalls;
 
 namespace UvA.Workflow.Tests.WorkflowInstances;
 
 public class ServiceCallInputsTests
 {
+    [Fact]
+    public void Resolve_ScopesCurrentUserToServiceInputs()
+    {
+        var inputs = new ServiceCallInputs(new Dictionary<string, string>
+        {
+            ["recipient"] = "CurrentUser",
+            ["username"] = "CurrentUser.UserName"
+        });
+        var stored = new InstanceUser { UserName = "stored" };
+        var context = new ObjectContext(new Dictionary<Lookup, object?> { ["CurrentUser"] = stored });
+        var user = new User { UserName = "submitter" };
+
+        var (requestContext, missingInputs) = inputs.Resolve(context, user);
+
+        Assert.Empty(missingInputs);
+        Assert.Equal("submitter", Assert.IsType<InstanceUser>(requestContext.Get("recipient")).UserName);
+        Assert.Equal("submitter", requestContext.Get("username"));
+        Assert.Same(stored, context.Get("CurrentUser"));
+    }
+
     [Fact]
     public void Resolve_PreservesLiteralInputs()
     {
@@ -16,7 +37,7 @@ public class ServiceCallInputsTests
         });
         var context = new ObjectContext(new Dictionary<Lookup, object?>());
 
-        var (requestContext, missingInputs) = inputs.Resolve(context);
+        var (requestContext, missingInputs) = inputs.Resolve(context, new User());
 
         Assert.Empty(missingInputs);
         Assert.Equal(9, requestContext.Get("grade"));
@@ -34,7 +55,7 @@ public class ServiceCallInputsTests
         });
         var context = new ObjectContext(new Dictionary<Lookup, object?>());
 
-        var (requestContext, missingInputs) = inputs.Resolve(context);
+        var (requestContext, missingInputs) = inputs.Resolve(context, new User());
 
         Assert.Empty(missingInputs);
         Assert.Equal("", requestContext.Get("email"));
@@ -57,7 +78,7 @@ public class ServiceCallInputsTests
             ["Score"] = "invalid"
         });
 
-        var (_, missingInputs) = inputs.Resolve(context);
+        var (_, missingInputs) = inputs.Resolve(context, new User());
 
         Assert.Equal(["grade<-FinalGrade", "score"], missingInputs);
     }

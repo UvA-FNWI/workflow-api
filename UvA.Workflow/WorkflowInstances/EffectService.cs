@@ -65,7 +65,7 @@ public class EffectService(
         if (effect.SendAccessMail != null)
             await SendAccessMail(job, instance, effect, user, context, ct, checkpoint);
         if (effect.SetProperty != null) await SetProperty(instance, context, effect.SetProperty, ct);
-        if (effect.ServiceCall != null) await ServiceCall(instance, context, effect, ct);
+        if (effect.ServiceCall != null) await ServiceCall(instance, context, effect, user, ct);
         if (effect.CreateExternalUserAccount != null)
             await EnsureExternalAccounts(instance, effect.CreateExternalUserAccount, ct);
         var redirectUrl = effect.Redirect?.UrlTemplate.Execute(context);
@@ -356,7 +356,7 @@ public class EffectService(
         return true;
     }
 
-    private async Task ServiceCall(WorkflowInstance instance, ObjectContext context, Effect effect,
+    private async Task ServiceCall(WorkflowInstance instance, ObjectContext context, Effect effect, User user,
         CancellationToken ct)
     {
         var serviceCall = effect.ServiceCall!;
@@ -394,7 +394,7 @@ public class EffectService(
         foreach (var header in service.Headers)
             client.DefaultRequestHeaders.Add(header.Key, Template.Create(header.Value).Apply(optionContext));
 
-        var (requestContext, missingInputs) = inputs.Resolve(context);
+        var (requestContext, missingInputs) = inputs.Resolve(context, user);
 
         if (missingInputs.Count > 0)
         {

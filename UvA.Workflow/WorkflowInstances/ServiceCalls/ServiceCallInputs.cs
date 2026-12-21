@@ -21,13 +21,16 @@ internal class ServiceCallInputs
 
     public IReadOnlyCollection<Lookup> Lookups { get; }
 
-    public (ObjectContext RequestContext, IReadOnlyCollection<string> MissingInputs) Resolve(ObjectContext context)
+    public (ObjectContext RequestContext, IReadOnlyCollection<string> MissingInputs) Resolve(ObjectContext context,
+        User user)
     {
+        // Keep the job creator local to service input expressions.
+        var inputContext = context.WithValues([new("CurrentUser", InstanceUser.FromUser(user))]);
         var values = new Dictionary<Lookup, object?>();
         var missingInputs = new List<string>();
         foreach (var (name, expression) in _inputs)
         {
-            var value = expression.Execute(context);
+            var value = expression.Execute(inputContext);
             values.Add(name, value);
             if (value is null)
                 missingInputs.Add(expression is Identifier(var source) ? $"{name}<-{source}" : name);
