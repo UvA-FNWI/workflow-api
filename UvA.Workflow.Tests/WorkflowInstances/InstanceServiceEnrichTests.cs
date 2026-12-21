@@ -223,9 +223,9 @@ public class InstanceServiceEnrichTests
 
     [Theory]
     [InlineData("if(ApprovedEventActive, =done, =pending)", "done")]
-    [InlineData("dateLong(ApprovedEvent)", "15-10-2026")]
-    [InlineData("dateLong(CreateDate)", "14-10-2026")]
-    [InlineData("dateLong(LastEvent)", "15-10-2026")]
+    [InlineData("dateLong(ApprovedEvent)", "15/10/2026")]
+    [InlineData("dateLong(CreateDate)", "14/10/2026")]
+    [InlineData("dateLong(LastEvent)", "15/10/2026")]
     [InlineData("CurrentStep", "Review")]
     public async Task Enrich_ProjectsBuiltInSourcesOfReferencedComputedProperty(string expression, string expected)
     {
