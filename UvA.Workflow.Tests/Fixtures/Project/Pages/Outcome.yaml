@@ -1,0 +1,35 @@
+roles: [Student]
+layout: FullScreen
+condition:
+  event: Start
+title:
+  en: "Result for {{ Title }}"
+  nl: "Resultaat voor {{ Title }}"
+highlight: "{{ EC }}"
+buttons:
+  - label:
+      en: "Open {{ Title }}"
+      nl: Open project
+    url: "/instance/{{ Id }}"
+variants:
+  - condition:
+      and:
+        - value: { property: EC, greaterThanOrEqual: 6 }
+        - value: { property: CanBePublished, equal: "true" }
+    message: Completed
+    footer: "Publish {{ Title }}"
+  - condition:
+      value: { property: EC, greaterThanOrEqual: 6 }
+    message: Passed
+  - condition:
+      value: { property: EC, lessThan: 6 }
+    message: Retry
+animations:
+  - type: Confetti
+    condition:
+      value: { property: EC, greaterThanOrEqual: 6 }
+  - type: Graduation
+    condition:
+      and:
+        - value: { property: EC, greaterThanOrEqual: 6 }
+        - value: { property: CanBePublished, equal: "true" }

@@ -117,6 +117,27 @@ public class WorkflowInstancesController(
         return Ok(result);
     }
 
+    [HttpGet("{id}/Pages/{pageName}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<InstancePageDto>> GetPage(string id, string pageName, CancellationToken ct)
+    {
+        var instance = await repository.GetById(id, ct);
+        if (instance == null) return WorkflowInstanceNotFound;
+        if (!await rightsService.Can(instance, RoleAction.View)) return Forbidden();
+
+        var definition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        var page = definition.InstancePages.GetOrDefault(pageName);
+        if (page == null) return PageUnavailable();
+        var roles = await rightsService.GetViewerRoles(instance, ct);
+        if (!page.IsVisibleToRoles(roles)) return PageUnavailable();
+
+        var context = await instanceService.CreateContext(instance, page.Lookups, ct);
+        var result = InstancePageDto.Resolve(definition, page, context);
+        return result == null ? PageUnavailable() : Ok(result);
+
+        ObjectResult PageUnavailable() => NotFound("InstancePageNotFound", "Page unavailable");
+    }
+
     [HttpPost("{id}/Undo")]
     public async Task<ActionResult<WorkflowInstanceDto>> Undo(
         string id, [FromBody] UndoRequest input, CancellationToken ct)

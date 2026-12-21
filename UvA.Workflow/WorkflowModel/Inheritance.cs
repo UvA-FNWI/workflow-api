@@ -65,6 +65,10 @@ public partial class ModelParser
             foreach (var ev in source.Events.Where(e => !target.Events.Contains(e.Name)))
                 target.Events.Add(ev.Clone());
 
+        // A child replaces the whole page, including its access rules.
+        foreach (var page in source.InstancePages.Where(page => !target.InstancePages.Contains(page.Name)))
+            target.InstancePages.Add(page);
+
         foreach (var sourceScreen in source.Screens)
         {
             var targetScreen = target.Screens.GetOrDefault(sourceScreen.Name);

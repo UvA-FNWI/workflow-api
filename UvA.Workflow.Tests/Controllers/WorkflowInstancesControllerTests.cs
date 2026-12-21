@@ -10,6 +10,7 @@ using UvA.Workflow.Notifications;
 using UvA.Workflow.Persistence;
 using UvA.Workflow.Tests.Builders;
 using UvA.Workflow.Tests.Controllers.Helpers;
+using UvA.Workflow.Tests.Helpers;
 using UvA.Workflow.WorkflowInstances;
 
 namespace UvA.Workflow.Tests.Controllers;
@@ -46,6 +47,64 @@ public class WorkflowInstancesControllerTests : ControllerTestsBase
         => _mailLogRepositoryMock
             .Setup(r => r.GetByInstance(instanceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(entries.ToList());
+
+    [Theory]
+    [InlineData(5, true, "Retry", null, new PageAnimationType[0])]
+    [InlineData(6, null, "Passed", null, new[] { PageAnimationType.Confetti })]
+    [InlineData(7, false, "Passed", null, new[] { PageAnimationType.Confetti })]
+    [InlineData(7, true, "Completed", "Publish Test",
+        new[] { PageAnimationType.Confetti, PageAnimationType.Graduation })]
+    public async Task GetPage_ReturnsFirstMatchingVariantAndAllMatchingAnimations(int credits, bool? publish,
+        string message, string? footer, PageAnimationType[] animations)
+    {
+        MockCurrentUser();
+        var instance = new WorkflowInstanceBuilder().With(WorkflowDefinition, "Subject")
+            .WithProperties(("Student", b => b.Person(userName: UnitTestsHelpers.AdminUser.UserName,
+                objectId: UnitTestsHelpers.AdminUser.Id)), ("Title", _ => "Test"), ("EC", _ => credits))
+            .WithEvent("Start", DateTime.UtcNow).Build();
+        if (publish.HasValue) instance.Properties["CanBePublished"] = publish.Value;
+        MockInstance(instance);
+
+        var result = await CreateController().GetPage(instance.Id, "Outcome", _ct);
+
+        var page = Assert.IsType<InstancePageDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(InstancePageLayout.FullScreen, page.Layout);
+        Assert.Equal("Result for Test", page.Title.En);
+        Assert.Equal("Resultaat voor Test", page.Title.Nl);
+        Assert.Equal(credits.ToString(), page.Highlight?.En);
+        Assert.Equal(message, page.Message.En);
+        Assert.Equal(footer, page.Footer?.En);
+        var button = Assert.Single(page.Buttons);
+        Assert.Equal("Open Test", button.Label.En);
+        Assert.Equal("Open project", button.Label.Nl);
+        Assert.Equal($"/instance/{instance.Id}", button.Url);
+        Assert.Equal(PageButtonIntent.Primary, button.Intent);
+        Assert.Equal(animations, page.Animations);
+    }
+
+    [Theory]
+    [InlineData("Student", "Missing", true, false, 6, 404)]
+    [InlineData("Student", "Outcome", false, false, 6, 404)]
+    [InlineData("Student", "Outcome", true, true, 6, 404)]
+    [InlineData("Student", "Outcome", true, false, null, 404)]
+    [InlineData("Supervisor", "Outcome", true, false, 6, 404)]
+    [InlineData("Registered", "Outcome", true, false, 6, 403)]
+    public async Task GetPage_DeniesMissingUnpublishedSuppressedOrUnauthorizedResults(string role, string pageName,
+        bool started, bool rejected, int? credits, int expectedStatus)
+    {
+        MockCurrentUser(role);
+        var builder = new WorkflowInstanceBuilder().With(WorkflowDefinition, "Subject");
+        if (started) builder.WithEvent("Start", DateTime.UtcNow.AddMinutes(-1));
+        if (rejected) builder.WithEvent("RejectSubject", DateTime.UtcNow);
+        var instance = builder.Build();
+        if (credits.HasValue) instance.Properties["EC"] = credits.Value;
+        MockInstance(instance);
+
+        var result = await CreateController().GetPage(instance.Id, pageName, _ct);
+
+        Assert.Equal(expectedStatus, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        Assert.Null(result.Value);
+    }
 
     [Fact]
     public async Task HistoricalImportingInstance_ReturnsExplicitUnsupportedError()

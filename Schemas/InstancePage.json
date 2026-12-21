@@ -1,0 +1,263 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "InstancePage",
+  "type": "object",
+  "description": "A read-only page at /instance/{id}/pages/{name}. Its content is visible only to the configured audience.",
+  "additionalProperties": false,
+  "required": [
+    "roles",
+    "title",
+    "variants"
+  ],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "roles": {
+      "type": "array",
+      "description": "The viewer must hold at least one of these roles and be able to view the instance.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "condition": {
+      "description": "Omit to show the page to the configured roles at any step. For unpublished results, require the release event.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "Condition.json"
+        }
+      ]
+    },
+    "layout": {
+      "description": "Normal keeps the app navigation. FullScreen dedicates the viewport to the page.",
+      "$ref": "#/definitions/InstancePageLayout"
+    },
+    "title": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/BilingualString"
+        }
+      ]
+    },
+    "highlight": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/BilingualString"
+        }
+      ]
+    },
+    "buttons": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "Optional navigation links in display order. Omit for a message without buttons.",
+      "items": {
+        "$ref": "#/definitions/InstancePageButton"
+      }
+    },
+    "button": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Shorthand for one button. Use either button or buttons.",
+          "$ref": "#/definitions/InstancePageButton"
+        }
+      ]
+    },
+    "variants": {
+      "type": "array",
+      "description": "The first matching variant supplies the message and footer. No match hides the page.",
+      "items": {
+        "$ref": "#/definitions/InstancePageVariant"
+      }
+    },
+    "animations": {
+      "type": "array",
+      "description": "Each animation is evaluated independently. Multiple animations can play together.",
+      "items": {
+        "$ref": "#/definitions/InstancePageAnimation"
+      }
+    }
+  },
+  "definitions": {
+    "InstancePageLayout": {
+      "type": "string",
+      "enum": [
+        "Normal",
+        "FullScreen"
+      ]
+    },
+    "BilingualString": {
+      "title": "BilingualString",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "nl"
+      ],
+      "properties": {
+        "en": {
+          "type": "string"
+        },
+        "nl": {
+          "type": "string"
+        }
+      }
+    },
+    "InstancePageButton": {
+      "title": "InstancePageButton",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "url"
+      ],
+      "properties": {
+        "condition": {
+          "description": "Only show this link when the condition matches. Omit to always show it.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
+            }
+          ]
+        },
+        "intent": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "By default the first visible button is primary and subsequent buttons are secondary.",
+              "$ref": "#/definitions/PageButtonIntent"
+            }
+          ]
+        },
+        "label": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "An app path starting with / or an HTTPS URL with a fixed host. Template values are URL encoded."
+        }
+      }
+    },
+    "PageButtonIntent": {
+      "type": "string",
+      "enum": [
+        "Primary",
+        "Secondary"
+      ]
+    },
+    "InstancePageVariant": {
+      "title": "InstancePageVariant",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "condition": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
+            }
+          ]
+        },
+        "message": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "footer": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        }
+      }
+    },
+    "InstancePageAnimation": {
+      "title": "InstancePageAnimation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/PageAnimationType"
+        },
+        "condition": {
+          "description": "Omit to play this animation whenever the page is shown.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
+            }
+          ]
+        }
+      }
+    },
+    "PageAnimationType": {
+      "type": "string",
+      "enum": [
+        "Confetti",
+        "Graduation"
+      ]
+    }
+  }
+}

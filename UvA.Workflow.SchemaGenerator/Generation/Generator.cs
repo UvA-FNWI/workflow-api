@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using RequiredAttribute = System.ComponentModel.DataAnnotations.RequiredAttribute;
 using System.Reflection;
 using NJsonSchema;
 using NJsonSchema.References;
@@ -125,6 +126,7 @@ public class Generator(DocumentationReader documentationReader, params Type[] sh
 
     private bool IsRequired(PropertyInfo property)
     {
+        if (property.IsDefined(typeof(RequiredAttribute))) return true;
         var isNullable = _nullabilityInfoContext.Create(property).WriteState == NullabilityState.Nullable;
         return !isNullable && property.GetCustomAttribute<DefaultValueAttribute>() == null
                            && property.PropertyType is { IsEnum: false, IsArray: false }
