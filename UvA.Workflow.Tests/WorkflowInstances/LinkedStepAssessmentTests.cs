@@ -49,6 +49,19 @@ public class LinkedStepAssessmentTests
         Assert.Equal(7.73m, setup.Calculate(context).FinalGradeUnrounded);
     }
 
+    [Fact]
+    public async Task FinalGrade_IncludesAnImportedZeroGrade()
+    {
+        var setup = new LinkedStepAssessmentSetup();
+        setup.Core.Source.Properties["Grade"] = 0d;
+
+        var context = await setup.Resolver.Resolve(setup.Core.Student, default);
+        var result = setup.Calculate(context);
+
+        Assert.Equal(0m, result.PartResults[0].Combined.WeightedAverage);
+        Assert.Equal(4f, context.Get("Assessment.FinalGrade"));
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("draft")]

@@ -34,7 +34,12 @@ public class SourceResult : INamed
 
     public bool IsCombined => Name == Combined;
     public string Name { get; set; } = null!;
-    public decimal WeightedAverage { get; set; }
+    public decimal? WeightedAverage { get; set; }
+
+    public decimal? RoundedWeightedAverage => WeightedAverage is { } grade
+        ? Math.Round(grade, 2, MidpointRounding.AwayFromZero)
+        : null;
+
     public List<PageResult> PageResults { get; set; } = [];
     public Form Form { get; set; } = null!;
 }
