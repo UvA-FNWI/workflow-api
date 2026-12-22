@@ -25,8 +25,17 @@ jobs:
         env:
           UPDATER_SECRET: ${{ secrets.UPDATER_SECRET_DN }}
         run: |
+          set -euo pipefail
           VERSION=$(date "+1.0.%Y%m%d%H%M%S")
           helm package --version "${VERSION}" --app-version "${VERSION}" Deployment/workflow-api
           helm push "workflow-api-${VERSION}.tgz" oci://datanosecr.azurecr.io/helm
-          curl --fail --no-progress-meter "https://api-v2-tst.datanose.nl/gitops-updater?name=workflow-api-tst&secret=${UPDATER_SECRET}&version=${VERSION}"
-          curl --fail --no-progress-meter "https://api-v2-tst.datanose.nl/gitops-updater?name=workflow-api-acc&secret=${UPDATER_SECRET}&version=${VERSION}"
+
+          for app in workflow-api-tst workflow-api-acc workflownose-api-tst; do
+            echo "Deploying ${app} at ${VERSION}"
+            curl --fail --no-progress-meter --get \
+              --data-urlencode "name=${app}" \
+              --data-urlencode "secret=${UPDATER_SECRET}" \
+              --data-urlencode "version=${VERSION}" \
+              https://api-v2-tst.datanose.nl/gitops-updater |
+              jq -e --arg version "${VERSION}" 'if .new_version == $version then . else error(.) end'
+          done

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 using Serilog;
 using UvA.Workflow;
@@ -53,6 +54,12 @@ builder.Services.Configure<WorkerOptions>(builder.Configuration.GetSection("Work
 builder.Services.Configure<WorkflowSourceOptions>(builder.Configuration.GetSection("WorkflowSource"));
 builder.Services.Configure<ConfiguredMigrationOptions>(
     builder.Configuration.GetSection(ConfiguredMigrationOptions.SectionName));
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 builder.Services.AddWorkflowAuthenticationSelector(builder.Environment, builder.Configuration);
 builder.Services.AddWorkflowMongoPersistence(builder.Configuration);
@@ -94,6 +101,7 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = "/Schemas"
 });
 app.UseWorkflowAuthenticationSelector();
+app.UseForwardedHeaders();
 app.UseWorkflowCanvasLti(app.Configuration);
 
 await app.Services.GetRequiredService<WorkflowConfigLoader>().LoadBaselineAsync();
