@@ -8,10 +8,11 @@ public record WorkflowDefinitionDto(
     BilingualString TitlePlural,
     BilingualString? Description,
     int? Index,
+    Icon? Icon,
     bool IsAlwaysVisible,
     string? InheritsFrom,
     bool IsEmbedded,
-    string[] Screens,
+    ScreenSummaryDto[] Screens,
     bool CanCreateInstance,
     bool IsPropertyOnly,
     IReadOnlyList<string> Languages,
@@ -20,19 +21,24 @@ public record WorkflowDefinitionDto(
 )
 {
     public static WorkflowDefinitionDto Create(WorkflowDefinition workflowDefinition,
-        bool canCreateInstance = false)
+        bool canCreateInstance = false,
+        Func<Screen, bool>? screenFilter = null)
     {
         var languages = workflowDefinition.EffectiveLanguages;
+        var screens = screenFilter == null
+            ? workflowDefinition.Screens
+            : workflowDefinition.Screens.Where(screenFilter);
         return new WorkflowDefinitionDto(
             workflowDefinition.Name,
             BilingualString.Resolve(workflowDefinition.Title, languages),
             BilingualString.Resolve(workflowDefinition.TitlePlural, languages),
             BilingualString.Resolve(workflowDefinition.Description, languages),
             workflowDefinition.Index,
+            workflowDefinition.Icon,
             workflowDefinition.IsAlwaysVisible,
             workflowDefinition.InheritsFrom,
             workflowDefinition.IsEmbedded,
-            workflowDefinition.Screens.Select(s => s.Name).ToArray(),
+            screens.Select(ScreenSummaryDto.Create).ToArray(),
             canCreateInstance,
             workflowDefinition.Steps.Count == 0,
             languages,
@@ -42,4 +48,13 @@ public record WorkflowDefinitionDto(
                 : null
         );
     }
+
+    /// <summary>
+    /// Hub / landing: top-level screens, plus related screens with <see cref="Screen.Overview"/>
+    /// (not <see cref="Screen.MatchProperty"/> parent scopes like other assignments).
+    /// </summary>
+    public static WorkflowDefinitionDto CreateForAccessibleOverview(WorkflowDefinition workflowDefinition) =>
+        Create(workflowDefinition, screenFilter: static screen =>
+            string.IsNullOrEmpty(screen.Relation)
+            || screen.Overview && string.IsNullOrEmpty(screen.MatchProperty));
 }
