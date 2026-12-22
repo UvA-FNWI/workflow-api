@@ -34,10 +34,8 @@ public partial class ModelParser
     {
         var root = definition.Name;
         CheckTemplate(definition.InstanceTitleTemplate, $"{root}.instanceTitle");
-        CheckTemplate(definition.StopWhen?.MessageTemplate, $"{root}.stopWhen.message");
-        if (definition.StopWhen?.Part is Or alternatives)
-            foreach (var (index, condition) in alternatives.Index())
-                CheckTemplate(condition.MessageTemplate, $"{root}.stopWhen.or[{index}].message");
+        if (definition.StopWhen != null)
+            CheckStopWhen(definition.StopWhen, $"{root}.stopWhen");
 
         CheckFields(definition.Fields, $"{root}.fields");
         foreach (var screen in definition.Screens)
@@ -77,6 +75,26 @@ public partial class ModelParser
             CheckEffects(property.OnSave, $"{path}.onSave");
             if (property is FilePropertyDefinition file)
                 CheckTemplate(file.PrefixTemplate, $"{path}.prefix");
+        }
+    }
+
+    private void CheckStopWhen(Condition condition, string path)
+    {
+        CheckTemplate(condition.MessageTemplate, $"{path}.message");
+        switch (condition.Part)
+        {
+            case CompositeCondition children:
+                var operation = children is And ? "and" : "or";
+                foreach (var (index, child) in children.Index())
+                    CheckStopWhen(child, $"{path}.{operation}[{index}]");
+                break;
+            case Value comparison:
+                foreach (var (name, expression) in comparison.Expressions)
+                    CheckTemplate(expression, $"{path}.value.{name}");
+                break;
+            case DeadlineCondition deadline:
+                CheckTemplate(deadline.Expression, $"{path}.deadline");
+                break;
         }
     }
 

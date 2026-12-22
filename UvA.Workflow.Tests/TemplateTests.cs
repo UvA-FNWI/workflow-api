@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using UvA.Workflow.Expressions;
 using UvA.Workflow.Tools;
 using UvA.Workflow.WorkflowModel;
@@ -6,6 +7,43 @@ namespace UvA.Workflow.Tests;
 
 public class TemplateTests
 {
+    [Theory]
+    [InlineData("/reports/{{ typo(Id) }}")]
+    [InlineData("/reports/{{ Names[1] }}")]
+    public void BrokenLinks_KeepTheLabelAndDisableOnlyTheFailedDestination(string url)
+    {
+        var context = new ObjectContext(new() { ["Names"] = new[] { "Alex" } });
+        var field = new InfoCardField { Value = "Report", Href = url };
+        var item = new InfoCardItem
+        {
+            Name = "Report", Text = "View report", Url = new BilingualString(url, "/nl/{{ Names[0] }}")
+        };
+
+        var report = Assert.IsType<InfoCardFieldDto>(InfoCardFieldDto.TryCreate(field, context));
+        Assert.Equal("Report", report.Value);
+        Assert.Null(report.Href);
+        Assert.Equal("[TEMPLATE ERROR]", report.LinkError);
+
+        var link = Assert.IsType<InfoCardItemDto>(InfoCardItemDto.TryCreate(item, context));
+        Assert.Equal("View report", link.Text.En);
+        Assert.Empty(link.Url.En);
+        Assert.Equal("/nl/Alex", link.Url.Nl);
+        Assert.Equal("[TEMPLATE ERROR]", link.LinkError?.En);
+        Assert.Empty(link.LinkError!.Nl);
+    }
+
+    [Fact]
+    public void LinkTemplates_DistinguishMissingUrlsFromErrorsAndPreserveLiteralText()
+    {
+        var item = new InfoCardItem { Name = "Report", Text = "Report", Url = "{{ Path }}" };
+        Assert.Null(InfoCardItemDto.TryCreate(item, new ObjectContext(new() { ["Path"] = "" })));
+
+        var context = new ObjectContext(new() { ["Path"] = "/reports/[TEMPLATE ERROR]" });
+        var link = Assert.IsType<InfoCardItemDto>(InfoCardItemDto.TryCreate(item, context));
+        Assert.Null(link.LinkError);
+        Assert.Equal("/reports/[TEMPLATE ERROR]", link.Url.En);
+    }
+
     [Fact]
     public void Field_RendersDataDependentErrorsWithoutExposingValuesOrAffectingOtherInstances()
     {
@@ -180,6 +218,60 @@ public class TemplateTests
         var error = Assert.Single(parser.TemplateErrors);
         Assert.Contains("Project.properties.Title.default", error);
         Assert.Contains("formatDate", error);
+    }
+
+    [Fact]
+    public void StopWhen_ReportsTemplatesInNestedComparisonsDeadlinesAndMessages()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = """
+                                      name: Project
+                                      properties:
+                                        - name: Title
+                                          type: String
+                                      stopWhen:
+                                        or:
+                                          - and:
+                                              - value:
+                                                  property: Title
+                                                  equal: 'coalesce(template("{{ typo(Title) }}"), =Fallback)'
+                                              - deadline: 'template("{{ dateShort() }}")'
+                                            message:
+                                              en: '{{ badMessage(Title) }}'
+                                          - value:
+                                              property: 'template("{{ badProperty(Title) }}")'
+                                              isEmpty: true
+                                      """
+        }));
+
+        Assert.Contains(parser.TemplateErrors, e => e.StartsWith("Project.stopWhen.or[0].and[0].value.equal:"));
+        Assert.Contains(parser.TemplateErrors, e => e.StartsWith("Project.stopWhen.or[0].and[1].deadline:"));
+        Assert.Contains(parser.TemplateErrors, e => e.StartsWith("Project.stopWhen.or[0].message.en:"));
+        Assert.Contains(parser.TemplateErrors, e => e.StartsWith("Project.stopWhen.or[1].value.property:"));
+    }
+
+    [Fact]
+    public void StopWhen_ValidTemplateUsesTheInstanceValue()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = """
+                                      name: Project
+                                      properties:
+                                        - name: Title
+                                          type: String
+                                      stopWhen:
+                                        value:
+                                          property: 'template("{{ Title }}")'
+                                          equal: =Closed
+                                      """
+        }));
+
+        Assert.Empty(parser.TemplateErrors);
+        var definition = parser.WorkflowDefinitions["Project"];
+        Assert.True(ObjectContext.Create(definition, new() { ["Title"] = "Closed" }).WorkflowStopped);
+        Assert.False(ObjectContext.Create(definition, new() { ["Title"] = "Open" }).WorkflowStopped);
     }
 
     [Fact]

@@ -479,7 +479,7 @@ public class WorkflowInstanceDtoFactory(
                 card.TitleTemplate!.Apply(context),
                 type,
                 user == null ? null : new InfoCardUserDto(user.DisplayName, user.Picture),
-                card.Fields.Select(field => CreateInfoCardField(workflowDefinition, field, context))
+                card.Fields.Select(field => InfoCardFieldDto.TryCreate(field, context))
                     .OfType<InfoCardFieldDto>().ToArray(),
                 card.EmptyText);
         }
@@ -522,19 +522,6 @@ public class WorkflowInstanceDtoFactory(
         card.Items.Select(item => InfoCardItemDto.TryCreate(item, context))
             .OfType<InfoCardItemDto>()
             .ToArray();
-
-    private static InfoCardFieldDto? CreateInfoCardField(WorkflowDefinition definition, InfoCardField field,
-        ObjectContext context)
-    {
-        var value = field.GetValue(context);
-        ;
-        if (value is object[] values)
-            value = values.Length == 1 ? values[0] : values;
-        return value == null || value is string text && string.IsNullOrWhiteSpace(text) ||
-               value is Array { Length: 0 }
-            ? null
-            : new InfoCardFieldDto(field.DisplayTitle, value, field.GetHref(context), field.Icon);
-    }
 
     private static RelatedUserRolesDto CreateRelatedUser(WorkflowDefinition workflowDefinition,
         RelatedUser relatedUser, bool allowEditing,

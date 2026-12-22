@@ -24,6 +24,16 @@ public record BilingualTemplate(Template En, Template Nl)
         => new(En.Execute(context, CultureInfo.GetCultureInfo("en-GB")),
             Nl.Execute(context, CultureInfo.GetCultureInfo("nl-NL")));
 
+    public (BilingualString Value, BilingualString? Error) TryExecute(ObjectContext context)
+    {
+        var en = En.TryExecute(context, CultureInfo.GetCultureInfo("en-GB"));
+        var nl = Nl.TryExecute(context, CultureInfo.GetCultureInfo("nl-NL"));
+        var error = en.Error == null && nl.Error == null
+            ? null
+            : new BilingualString(en.Error ?? "", nl.Error ?? "");
+        return (new BilingualString(en.Value ?? "", nl.Value ?? ""), error);
+    }
+
     public IEnumerable<Lookup> Properties => [.. En.Properties, .. Nl.Properties];
 }
 
@@ -94,6 +104,20 @@ public partial record Template : Expression
     /// <summary>Evaluate as data. A failed expression must never become a stored value or a service input.</summary>
     public override string Execute(ObjectContext context, CultureInfo? culture = null)
         => Render(context, culture, forDisplay: false);
+
+    /// <summary>Keep a failed value out of a link destination and return its display error separately.</summary>
+    public (string? Value, string? Error) TryExecute(ObjectContext context, CultureInfo? culture = null)
+    {
+        try
+        {
+            return (Execute(context, culture), null);
+        }
+        catch (TemplateException ex)
+        {
+            Log.Warning(ex, "Failed to evaluate template");
+            return (null, ErrorText);
+        }
+    }
 
     /// <summary>Render for display, keeping the surrounding text when an expression fails.</summary>
     public string Apply(ObjectContext context, CultureInfo? culture = null)
