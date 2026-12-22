@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using UvA.Workflow.Expressions;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -31,6 +32,11 @@ public enum StringControl
     Email,
     Phone
 }
+
+internal readonly record struct AnswerValidation(
+    BilingualString? Error,
+    DateOnly? MinDate = null,
+    DateOnly? MaxDate = null);
 
 /// <summary>
 /// Defines a workflow property and the settings shared by all property types.
@@ -115,10 +121,12 @@ public abstract class PropertyDefinition : INamed, IDeclaredKeys
     /// </summary>
     public Condition? Validation { get; set; }
 
-    public virtual BilingualString? GetValidationError(ObjectContext context)
-        => Validation.IsMet(context)
-            ? null
-            : Validation?.Message ?? new BilingualString("Invalid value", "Ongeldige waarde");
+    internal virtual AnswerValidation ValidateAnswer(ObjectContext context, bool hasAnswer)
+        => !hasAnswer || Validation.IsMet(context)
+            ? default
+            : new(Validation?.Message ?? new BilingualString("Invalid value", "Ongeldige waarde"));
+
+    internal virtual IEnumerable<Lookup> Lookups => Conditions.SelectMany(condition => condition.Properties);
 
     [YamlIgnore]
     public virtual IEnumerable<Condition> Conditions => new[] { Condition, Validation }.OfType<Condition>();
@@ -179,6 +187,61 @@ public class StringPropertyDefinition : PropertyDefinition
 public class DatePropertyDefinition : PropertyDefinition
 {
     public override DataType DataType => DataType.Date;
+
+    /// <summary>Earliest allowed day, inclusive. Use YYYY-MM-DD or a date expression such as StartDate.</summary>
+    public string? MinDate { get; set; }
+
+    /// <summary>Latest allowed day, inclusive. Use YYYY-MM-DD or a date expression such as addDays(StartDate, 30).</summary>
+    public string? MaxDate { get; set; }
+
+    internal Expression? Minimum => ParseBound(MinDate);
+    internal Expression? Maximum => ParseBound(MaxDate);
+
+    internal IEnumerable<Lookup> BoundLookups => (Minimum?.Properties ?? []).Concat(Maximum?.Properties ?? []);
+    internal override IEnumerable<Lookup> Lookups => base.Lookups.Concat(BoundLookups);
+
+    private static Expression? ParseBound(string? value) =>
+        TryDate(value, out _) ? new Text(value!) : ExpressionParser.Parse(value);
+
+    internal static bool TryDate(string? value, out DateOnly date) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    internal override AnswerValidation ValidateAnswer(ObjectContext context, bool hasAnswer)
+    {
+        var validation = base.ValidateAnswer(context, hasAnswer);
+        if ((MinDate == null && MaxDate == null) || !Condition.IsMet(context)) return validation;
+
+        var min = Resolve(Minimum);
+        var max = Resolve(Maximum);
+        var error = validation.Error;
+        if (hasAnswer && error == null && context.Get(Name) is DateTime value)
+        {
+            var day = DateOnly.FromDateTime(value);
+            if (min > max)
+                error = new("No date is available in this range.", "Er is geen datum beschikbaar in deze periode.");
+            else if (day < min)
+                error = new($"Choose a date on or after {min:dd'/'MM'/'yyyy}.",
+                    $"Kies een datum op of na {min:dd-MM-yyyy}.");
+            else if (day > max)
+                error = new($"Choose a date on or before {max:dd'/'MM'/'yyyy}.",
+                    $"Kies een datum op of voor {max:dd-MM-yyyy}.");
+        }
+
+        return new(error, min, max);
+
+        DateOnly? Resolve(Expression? expression)
+        {
+            if (expression == null) return null;
+            context.EnsureInputsAvailable(expression.Properties);
+            return expression.Execute(context) switch
+            {
+                null => null,
+                DateTime date => DateOnly.FromDateTime(date),
+                string text when TryDate(text, out var date) => date,
+                _ => throw new ArgumentException($"Expected a date bound for '{Name}'")
+            };
+        }
+    }
 }
 
 /// <summary>Date and time value.</summary>

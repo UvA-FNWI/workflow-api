@@ -16,6 +16,12 @@ public record Answer(
     string[]? VisibleChoices = null
 )
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? MinDate { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? MaxDate { get; init; }
+
     public static Answer[] Create(WorkflowInstance inst, Form form,
         Dictionary<string, QuestionStatus> questions, string? sourceProperty = null)
         => questions.Select(e => e.Value.IsVisible
@@ -23,7 +29,9 @@ public record Answer(
                     validationError: e.Value.ValidationError)
                 with
                 {
-                    VisibleChoices = e.Value.Choices
+                    VisibleChoices = e.Value.Choices,
+                    MinDate = e.Value.MinDate,
+                    MaxDate = e.Value.MaxDate
                 }
             : Create(form, e.Key, isVisible: false)
         ).ToArray();

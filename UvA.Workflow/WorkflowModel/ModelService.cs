@@ -102,16 +102,18 @@ public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGloba
     {
         context = form.GetContext(context ?? CreateContext(instance));
         return (questions ?? (form.TargetForm ?? form).PropertyDefinitions)
-            .ToDictionary(q => q.Name, q => new QuestionStatus(
-                q.Condition.IsMet(context) && (q.Visibility != PropertyVisibility.Hidden || canViewHidden(q))
-                                           && (includeSourceFields || q.Sources == null ||
-                                               q.Sources.Contains(form.PropertyName)),
-                instance.GetProperty(form.PropertyName, q.Name) is null or BsonNull
-                    ? null
-                    : q.GetValidationError(context),
-                (q as ChoicePropertyDefinition)?.Values?.Where(v => v.Condition.IsMet(context))
-                .Select(v => v.Name).ToArray()
-            ));
+            .ToDictionary(q => q.Name, q =>
+            {
+                var visible =
+                    q.Condition.IsMet(context) && (q.Visibility != PropertyVisibility.Hidden || canViewHidden(q))
+                                               && (includeSourceFields || q.Sources == null ||
+                                                   q.Sources.Contains(form.PropertyName));
+                var hasAnswer = instance.GetProperty(form.PropertyName, q.Name) is not (null or BsonNull);
+                var validation = q.ValidateAnswer(context, hasAnswer);
+                var choices = (q as ChoicePropertyDefinition)?.Values?.Where(v => v.Condition.IsMet(context))
+                    .Select(v => v.Name).ToArray();
+                return new QuestionStatus(visible, validation.Error, choices, validation.MinDate, validation.MaxDate);
+            });
     }
 
     /// <summary>
@@ -244,4 +246,9 @@ public class ModelService(ModelParser parser, IReadOnlyList<Role>? baselineGloba
     }
 }
 
-public record QuestionStatus(bool IsVisible, BilingualString? ValidationError, string[]? Choices);
+public record QuestionStatus(
+    bool IsVisible,
+    BilingualString? ValidationError,
+    string[]? Choices,
+    DateOnly? MinDate = null,
+    DateOnly? MaxDate = null);

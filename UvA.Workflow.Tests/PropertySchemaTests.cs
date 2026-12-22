@@ -41,6 +41,7 @@ public class PropertySchemaTests
     [Theory]
     [InlineData("Date", "")]
     [InlineData("Date!", "")]
+    [InlineData("Date!", ", \"minDate\": \"2027-03-01\", \"maxDate\": \"addDays(StartDate, 30)\"")]
     [InlineData("[Date]", "")]
     [InlineData("[Date]!", "")]
     [InlineData("File", "")]
@@ -73,6 +74,7 @@ public class PropertySchemaTests
     }
 
     [Theory]
+    [InlineData("DateTime", "\"minDate\": \"StartDate\"")]
     [InlineData("Date", "\"allowedTypes\": [\"pdf\"]")]
     [InlineData("Date", "\"allowsExternalUsers\": true")]
     [InlineData("Date", "\"multiline\": true")]

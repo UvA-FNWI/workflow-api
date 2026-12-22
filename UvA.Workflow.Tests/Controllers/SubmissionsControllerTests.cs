@@ -231,6 +231,69 @@ public class SubmissionsControllerTests : ControllerTestsBase
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, unprocessableResult.StatusCode);
     }
 
+    [Fact]
+    public async Task DateBounds_RetainedAnswerDoesNotBlockSubmissionWhenQuestionConditionIsFalse()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Student"], "Start", "Start", RequiredStartProperties());
+        var end = Assert.IsType<DatePropertyDefinition>(_modelService.GetProperty(instance, "EndDate"));
+        end.MaxDate = "2056-12-31";
+        end.Condition = new Condition { Event = new EventCondition { Id = "Start" } };
+
+        var result = await controller.SubmitSubmission(instance.Id, "Start", _ct);
+
+        Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task DateBounds_SaveRetainsInvalidAnswerAndSubmitRejectsItUntilSourceIsCleared()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Student"], "Start", "Start", RequiredStartProperties());
+        var start = Assert.IsType<DatePropertyDefinition>(_modelService.GetProperty(instance, "StartDate"));
+        var end = Assert.IsType<DatePropertyDefinition>(_modelService.GetProperty(instance, "EndDate"));
+        start.Type = "Date";
+        end.Type = "Date";
+        end.MinDate = "StartDate";
+        end.MaxDate = "addDays(StartDate, 30)";
+        start.DependentQuestions.Add(end);
+        var answers = new AnswersController(_answerService, _rightsService, _submissionDtoFactory,
+            _instanceService, _modelService, _workflowInstanceRepoMock.Object, _workflowInstanceService,
+            _workflowInstanceDtoFactory);
+
+        var originalEnd = instance.GetProperty("EndDate")!.ToUniversalTime();
+        var update = await SaveStart("2057-01-02");
+        var raw = Assert.Single(update.Answers, a => a.QuestionName == "EndDate");
+        var saved = Assert.Single(update.Submission.Answers, a => a.QuestionName == "EndDate");
+        Assert.Equal(new DateOnly(2057, 1, 2), raw.MinDate);
+        Assert.Equal(new DateOnly(2057, 2, 1), saved.MaxDate);
+        Assert.NotNull(saved.ValidationError);
+        Assert.Equal(saved.ValidationError.En, raw.ValidationError?.En);
+        Assert.Equal(originalEnd, saved.Value!.Value.GetDateTime().ToUniversalTime());
+
+        var rejected = await controller.SubmitSubmission(instance.Id, "Start", _ct);
+        var invalid = Assert.IsType<UnprocessableEntityObjectResult>(rejected.Result);
+        var failure = Assert.IsType<SubmitSubmissionResult>(invalid.Value);
+        var error = Assert.Single(failure.ValidationErrors!);
+        Assert.Equal("EndDate", error.QuestionName);
+        Assert.Equal(saved.ValidationError.En, error.ValidationMessage.En);
+        Assert.Null(failure.Submission.DateSubmitted);
+
+        var cleared = await SaveStart(null);
+        var open = Assert.Single(cleared.Submission.Answers, a => a.QuestionName == "EndDate");
+        Assert.Null(open.MinDate);
+        Assert.Null(open.MaxDate);
+        Assert.Null(open.ValidationError);
+        Assert.Equal(saved.Value.Value.GetDateTime(), open.Value?.GetDateTime());
+        var accepted = await controller.SubmitSubmission(instance.Id, "Start", _ct);
+        Assert.IsType<OkObjectResult>(accepted.Result);
+
+        async Task<SaveAnswerResponse> SaveStart(string? value)
+        {
+            var result = await answers.SaveAnswer(instance.Id, "Start", "StartDate",
+                new SaveAnswerRequest(JsonSerializer.SerializeToElement(value)), _ct);
+            return Assert.IsType<SaveAnswerResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        }
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData(false, false)]
