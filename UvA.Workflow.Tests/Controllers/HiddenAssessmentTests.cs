@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
+using Moq;
 using UvA.Workflow.Api.Assessments;
 using UvA.Workflow.Api.Assessments.Dtos;
 using UvA.Workflow.Api.Infrastructure;
@@ -69,6 +70,164 @@ public class HiddenAssessmentTests : ControllerTestsBase
         }
 
         Assert.Equal("8", instance.Properties["AssessmentSupervisor"]["ProblemStatement"].AsString);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Results_HideConditionalWarningAfterGradePublication(bool combine)
+    {
+        var (controller, instance, _) = Build(false, false);
+
+        async Task<string[]> GetWarnings()
+        {
+            var response = combine
+                ? await controller.GetSubmissionResults(instance.Id, "AssessmentThesis", _ct, combine: true)
+                : await controller.GetAssessmentResults(instance.Id, _ct);
+            var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+            var part = Assert.Single(dto.Parts, p => p.Id == "AssessmentThesis");
+            return part.Warnings.Select(w => w.Label.En).ToArray();
+        }
+
+        const string thresholdWarning = "Grades are on opposite sides of the threshold";
+        Assert.Equal(["Discuss the grades before publication", thresholdWarning], await GetWarnings());
+
+        instance.Events["FinalGrade"] = new() { Id = "FinalGrade", Date = DateTime.UtcNow };
+        Assert.Equal([thresholdWarning], await GetWarnings());
+    }
+
+    [Fact]
+    public async Task Results_DoNotRevealDiscrepancyWithAnAssessorWhoseFormIsHidden()
+    {
+        var (controller, instance, viewer) = Build(false, false);
+        viewer.Actions.Single().Forms = ["AssessmentSupervisor"];
+        viewer.Actions.Add(new() { Type = RoleAction.ViewResults, Form = "AssessmentSecondAssessor" });
+
+        var response = await controller.GetSubmissionResults(instance.Id, "AssessmentThesis", _ct, combine: true);
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        var part = Assert.Single(dto.Parts);
+        Assert.Equal("AssessmentSupervisor", Assert.Single(part.SourceResults).Id);
+        Assert.Empty(part.Warnings);
+    }
+
+    [Fact]
+    public async Task NamedWarning_UsesTheSameCourseConditionForResultsAndEffects()
+    {
+        var (controller, instance, _) = Build(false, false);
+        var config = _modelService.WorkflowDefinitions[instance.WorkflowDefinition].AssessmentConfiguration!;
+        var warning = config.Parts.Single(p => p.Name == "AssessmentThesis").Warnings
+            .Single(w => w.Name == "GradeDiscrepancy");
+        warning.Condition = new() { Value = new() { Property = "Course.Name", Equal = "=Thesis" } };
+        var courseId = ObjectId.GenerateNewId().ToString();
+        instance.Properties["Course"] = courseId;
+        _workflowInstanceRepoMock.Setup(r => r.GetAllById(new[] { courseId },
+                It.Is<Dictionary<string, string>>(projection => projection.ContainsKey("Name")), _ct))
+            .ReturnsAsync([new() { ["_id"] = courseId, ["Name"] = "Thesis" }]);
+
+        await AssertDiscrepancyInResultsAndEffects(controller, instance);
+    }
+
+    [Fact]
+    public async Task NamedWarning_CanDependOnTheCalculatedFinalGrade()
+    {
+        var (controller, instance, _) = Build(false, false);
+        var config = _modelService.WorkflowDefinitions[instance.WorkflowDefinition].AssessmentConfiguration!;
+        var warning = config.Parts.Single(p => p.Name == "AssessmentThesis").Warnings
+            .Single(w => w.Name == "GradeDiscrepancy");
+        warning.Condition = new() { Value = new() { Property = "Assessment.FinalGrade", GreaterThan = "2" } };
+
+        await AssertDiscrepancyInResultsAndEffects(controller, instance);
+    }
+
+    [Fact]
+    public async Task Results_UnansweredAssessmentsHaveNoAverage()
+    {
+        var (controller, instance, _) = Build(false, false);
+        instance.Properties.Remove("AssessmentSupervisor");
+        instance.Properties.Remove("AssessmentSecondAssessor");
+
+        var response = await controller.GetSubmissionResults(instance.Id, "AssessmentThesis", _ct, combine: true);
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        var part = Assert.Single(dto.Parts);
+        Assert.Equal(2, part.SourceResults.Length);
+        Assert.All(part.SourceResults, source => Assert.Null(source.WeightedAverage));
+        Assert.Null(part.Combined!.WeightedAverage);
+        Assert.Empty(part.Warnings);
+
+        const string lookup = "Assessment.AssessmentThesis.Combined.WeightedAverage";
+        var context = await _instanceService.CreateContext(instance, [lookup], _ct);
+        Assert.Null(context.Get(lookup));
+    }
+
+    [Fact]
+    public async Task NamedWarning_IncludesSubmittedGradesReducedToZeroByADeduction()
+    {
+        var (controller, instance, _) = Build(false, false);
+        instance.Properties["AssessmentSecondAssessor"] = new BsonDocument
+        {
+            ["ProblemStatement"] = "1", ["TheoreticalFramework"] = "1", ["Methods"] = "1",
+            ["AnalysisEvaluationResults"] = "1", ["ArgumentationCreativity"] = "1",
+            ["ConclusionDiscussion"] = "1", ["Structure"] = "1", ["LayoutLanguage"] = "1",
+            ["Process"] = "-1,0"
+        };
+
+        var part = await AssertDiscrepancyInResultsAndEffects(controller, instance);
+        Assert.Equal(0m, part.SourceResults.Single(s => s.Id == "AssessmentSecondAssessor").WeightedAverage);
+    }
+
+    private async Task<AssessmentPartDto> AssertDiscrepancyInResultsAndEffects(
+        AssessmentsController controller, WorkflowInstance instance)
+    {
+        var response = await controller.GetSubmissionResults(instance.Id, "AssessmentThesis", _ct, combine: true);
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        var part = Assert.Single(dto.Parts);
+        Assert.Contains(part.Warnings, w => w.Label.En == "Discuss the grades before publication");
+        const string lookup = "Assessment.AssessmentThesis.Warnings.GradeDiscrepancy";
+        var context = await _instanceService.CreateContext(instance, [lookup], _ct);
+        Assert.Equal(true, context.Get(lookup));
+        return part;
+    }
+
+    [Fact]
+    public async Task NamedWarning_IsAvailableToWorkflowConditionsUntilPublication()
+    {
+        var (_, instance, _) = Build(false, false);
+        const string warning = "Assessment.AssessmentThesis.Warnings.GradeDiscrepancy";
+
+        var before = await _instanceService.CreateContext(instance, [warning], _ct);
+        Assert.Equal(true, before.Get(warning));
+
+        instance.Events["FinalGrade"] = new() { Id = "FinalGrade", Date = DateTime.UtcNow };
+        var after = await _instanceService.CreateContext(instance, [warning], _ct);
+        Assert.Equal(false, after.Get(warning));
+    }
+
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("ungraded")]
+    public async Task NamedWarning_RequiresSubmittedGrades(string state)
+    {
+        var (_, instance, _) = Build(false, false);
+        if (state == "draft")
+            instance.Events.Remove("AssessmentSecondAssessor");
+        else
+            instance.Properties.Remove("AssessmentSecondAssessor");
+
+        const string warning = "Assessment.AssessmentThesis.Warnings.GradeDiscrepancy";
+        var context = await _instanceService.CreateContext(instance, [warning], _ct);
+        Assert.Equal(false, context.Get(warning));
+    }
+
+    [Fact]
+    public async Task Results_ShowNoWarningsWhenGradesAgreeBeforePublication()
+    {
+        var (controller, instance, _) = Build(false, false);
+        instance.Properties["AssessmentSecondAssessor"] = instance.Properties["AssessmentSupervisor"];
+
+        var response = await controller.GetAssessmentResults(instance.Id, _ct);
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+
+        Assert.Empty(Assert.Single(dto.Parts, p => p.Id == "AssessmentThesis").Warnings);
     }
 
     [Fact]

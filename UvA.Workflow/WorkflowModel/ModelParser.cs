@@ -440,6 +440,9 @@ public partial class ModelParser
 
         ValidateReservedPropertyNames(workflowDefinition);
         PreProcess(workflowDefinition.StopWhen);
+        foreach (var part in workflowDefinition.AssessmentConfiguration?.Parts ?? [])
+            PreProcessWarnings(part);
+
         foreach (var action in workflowDefinition.AllActions.Where(a => a.Type == RoleAction.Preview))
         {
             if (!workflowDefinition.GlobalActions.Contains(action) || action.Steps.Length != 0)
@@ -483,6 +486,23 @@ public partial class ModelParser
         ValidateComputedWrites(workflowDefinition);
 
         workflowDefinition.ModelParser = this;
+    }
+
+    private void PreProcessWarnings(AssessmentPart part)
+    {
+        var names = new HashSet<string>();
+        foreach (var warning in part.Warnings)
+        {
+            PreProcess(warning.Condition);
+            if (warning.Name is not { } name) continue;
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('.'))
+                throw new Exception($"Assessment part '{part.Name}' has an invalid warning name '{name}'.");
+            if (!names.Add(name))
+                throw new Exception($"Assessment part '{part.Name}' has duplicate warning name '{name}'.");
+        }
+
+        if (names.Count > 0 && part.Sources.Any(source => source.Name == "Warnings"))
+            throw new Exception($"Assessment part '{part.Name}' reserves source name 'Warnings' for named warnings.");
     }
 
     private static void ValidateStopWhen(WorkflowDefinition definition)

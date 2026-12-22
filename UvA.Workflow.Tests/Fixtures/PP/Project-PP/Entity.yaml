@@ -34,7 +34,15 @@ assessments:
         en: Thesis
         nl: Scriptie
       weight: 0.9
-      maximumDiscrepancy: 2
+      warnings:
+        - name: GradeDiscrepancy
+          maximumDiscrepancy: 0.5
+          label: Discuss the grades before publication
+          condition:
+            not: true
+            name: GradePublished
+        - inflectionPoint: 3
+          label: Grades are on opposite sides of the threshold
       sources:
         - name: AssessmentSupervisor
           title: 
