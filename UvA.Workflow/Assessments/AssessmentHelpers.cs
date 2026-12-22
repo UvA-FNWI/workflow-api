@@ -46,7 +46,7 @@ public static class AssessmentHelpers
             { GradeGap: true } when grade is > 5m and < 6m
                 => (float)Math.Round(grade, 0, MidpointRounding.AwayFromZero),
             { GradingBasis: GradingBasis.Half }
-                => grade is > 5.4m and < 5.5m
+                => grade is >= 5m and < 5.5m
                     ? 5.0f
                     : (float)Math.Round(grade * 2, 0, MidpointRounding.AwayFromZero) / 2,
             { GradingBasis: GradingBasis.Decimal }

@@ -93,6 +93,14 @@ public record Expression
             date?.ToString("dd/MM", culture ?? CultureInfo.InvariantCulture)),
         ["latest"] = new Function<DateTime?, DateTime?, DateTime?>((a, b)
             => a == null ? b : b == null ? a : a > b ? a : b),
+        ["toInt"] = new Function<object, int?>(value => value switch
+        {
+            int number => number,
+            string text when int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+                                 out var number)
+                             && text == number.ToString(CultureInfo.InvariantCulture) => number,
+            _ => null
+        }),
         ["if"] = new Function<bool, object?, object?, object?>((b, t1, t2) => b ? t1 : t2),
         ["contains"] = new Function<IEnumerable<object>, object, bool>((a, o) => a?.Contains(o) == true),
         ["count"] = new Function<object, int>(value => value switch

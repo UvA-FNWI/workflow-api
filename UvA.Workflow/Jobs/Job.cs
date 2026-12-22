@@ -9,7 +9,8 @@ public enum JobStatus
     Completed,
     Failed,
     Running,
-    Cancelled
+    Cancelled,
+    Skipped
 }
 
 public enum JobSource
