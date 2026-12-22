@@ -549,6 +549,10 @@ public class AssessmentHelpersTests
     [
         [3.3m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 3.5f],
         [4.444m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 4.5f],
+        [5.25m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
+        [5.30m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
+        [5.40m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
+        [5.45m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
         [5.4999m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 5.0f],
         [5.5m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 5.5f],
         [5.6m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 5.5f],
