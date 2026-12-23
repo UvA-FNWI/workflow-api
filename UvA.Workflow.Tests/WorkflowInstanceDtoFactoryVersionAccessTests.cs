@@ -641,6 +641,41 @@ public class WorkflowInstanceDtoFactoryVersionAccessTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task Create_FiltersStepElementsAndKeepsTheirOrder()
+    {
+        var instance = CreateProjectInstance();
+        instance.Properties["Title"] = "Example";
+        var definition = _modelService.WorkflowDefinitions["Project"];
+        var start = definition.AllSteps.Single(step => step.Name == "Start");
+        start.Elements =
+        [
+            new() { Text = "Report: **{{ Title }}**", Sources = ["Examiner"], ExcludedSources = ["Student"] },
+            new() { Text = "Hidden", Condition = new() { Event = "ApproveSubject" } },
+            new() { Callout = new() { Text = "Instructions for {{ Title }}" } }
+        ];
+        var factory = CreateFactory(Mock.Of<IStepVersionService>());
+        MockInstance(instance);
+        MockEmptyRelatedInstanceLookups();
+        MockNoPropertyJournal(instance);
+        MockHistoricalEventLog(instance);
+
+        MockCurrentUser("Student");
+        var student = await factory.Create(instance, CancellationToken.None);
+        var only = Assert.Single(FindStep(student.Steps, "Start").Elements!);
+        Assert.Equal("Instructions for Example", only.Callout?.Text?.En);
+
+        MockCurrentUser("Examiner");
+        var examiner = await factory.Create(instance, CancellationToken.None);
+        Assert.Collection(FindStep(examiner.Steps, "Start").Elements!,
+            element => Assert.Equal("Report: **Example**", element.Text?.Nl),
+            element => Assert.Equal("Instructions for Example", element.Callout?.Text?.En));
+
+        MockCurrentUser("Student", "Examiner");
+        var combined = await factory.Create(instance, CancellationToken.None);
+        Assert.NotNull(Assert.Single(FindStep(combined.Steps, "Start").Elements!).Callout);
+    }
+
+    [Fact]
     public async Task Create_FiltersInfoCardsBySourcesAndExcludedSources()
     {
         var instance = CreateProjectInstance();

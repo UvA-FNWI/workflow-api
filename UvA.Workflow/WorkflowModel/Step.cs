@@ -191,6 +191,9 @@ public class Step : INamed, IDeclaredKeys, ITemplateConsumer
     /// </summary>
     public List<ProgressInformation> Progress { get; set; } = [];
 
+    /// <summary>Ordered text and callouts in the expanded step.</summary>
+    public StepElement[] Elements { get; set; } = [];
+
     /// <summary>
     /// Determines whether assessment results are shown in the step
     /// </summary>
