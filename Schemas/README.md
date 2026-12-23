@@ -4,6 +4,9 @@ This folder contains JSON schemas for the various YAML files. Generate them by r
 `dotnet run` in `UvA.Workflow.SchemaGenerator`. The generator exits with code 1 when it
 updates schemas and code 0 when they are already current.
 
+The generator and validator use the API's `AddWorkflowUserSources` registrations.
+Each provider registers its name and YAML settings type in its own project.
+
 `PropertyDefinition.json` defines property types, and `Condition.json` defines
 conditions, including standalone YAML files in `Conditions/`. Other schemas use
 relative `$ref`s to share these definitions. Keep the schema files together when

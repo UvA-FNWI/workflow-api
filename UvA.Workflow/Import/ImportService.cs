@@ -349,12 +349,13 @@ public class ImportService(
             return JsonSerializer.SerializeToElement(userInput, AnswerConversionService.Options);
         }
 
-        var directoryScopes = property?.UserSources?.OfType<DataNoseUserSource>()
-            .Select(source => source.SearchOptions?.ToScope()).Distinct() ?? [null];
-        foreach (var scope in directoryScopes)
+        IEnumerable<ServiceUserSource?>? sources = property?.UserSources?.OfType<ServiceUserSource>();
+        var allowsExternalUsers = property is { UserSources: not null, AllowsExternalUsers: true };
+        foreach (var source in sources ?? [null])
         {
-            var candidates = await userService.FindUsers(trimmedEmail,
-                includeExternalUsers: property is { UserSources: not null, AllowsExternalUsers: true }, scope, ct);
+            var candidates = source == null
+                ? await userService.FindUsers(trimmedEmail, allowsExternalUsers, ct: ct)
+                : await userService.FindUsersForSource(trimmedEmail, allowsExternalUsers, source, ct);
             var match = candidates.FirstOrDefault(u =>
                 string.Equals(u.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase));
             if (match != null)

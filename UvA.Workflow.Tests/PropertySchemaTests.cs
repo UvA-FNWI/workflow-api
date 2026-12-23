@@ -1,5 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
 using NJsonSchema;
+using UvA.Workflow.Api.Users;
 using UvA.Workflow.SchemaGenerator.Generation;
+using UvA.Workflow.Tests.Helpers;
 
 namespace UvA.Workflow.Tests;
 
@@ -57,6 +60,8 @@ public class PropertySchemaTests
         """, "sources": ["Review"], "userSources": [{"type": "Service", "name": "DataNose"}, {"type": "Property", "property": "Course.Supervisors"}]""")]
     [InlineData("User",
         """, "userSources": [{"type": "Service", "name": "DataNose", "searchOptions": {"include": ["Students"]}}]""")]
+    [InlineData("User",
+        """, "userSources": [{"type": "Service", "name": "CampusDirectory", "campus": "Science Park"}]""")]
     [InlineData("Country", ", \"values\": [{\"name\": \"NL\"}], \"control\": \"Dropdown\"")]
     [InlineData("[Context]", ", \"control\": \"RadioList\"")]
     [InlineData("Assessment", ", \"control\": \"Modal\"")]
@@ -101,6 +106,7 @@ public class PropertySchemaTests
     [InlineData("User", "\"userSources\": [{\"type\": \"DataNose\"}]")]
     [InlineData("User", "\"userSources\": [{\"type\": \"Service\"}]")]
     [InlineData("User", "\"userSources\": [{\"type\": \"Service\", \"name\": \"Other\"}]")]
+    [InlineData("User", "\"userSources\": [{\"type\": \"Service\", \"name\": \"CampusDirectory\"}]")]
     [InlineData("User",
         "\"userSources\": [{\"type\": \"Property\", \"property\": \"Supervisor\", \"searchOptions\": {\"include\": [\"Students\"]}}]")]
     [InlineData("User",
@@ -158,6 +164,10 @@ public class PropertySchemaTests
     {
         var documentation = new DocumentationReader();
         await documentation.Load(CancellationToken.None);
-        return new Generator(documentation).Generate(typeof(PropertyDefinition));
+        using var services = new ServiceCollection().AddWorkflowUserSources().BuildServiceProvider();
+        return new Generator(documentation)
+        {
+            UserSourceTypes = services.GetServices<UserSourceType>().Append(CampusUserSource.Registration)
+        }.Generate(typeof(PropertyDefinition));
     }
 }
