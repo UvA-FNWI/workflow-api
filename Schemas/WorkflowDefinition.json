@@ -1069,6 +1069,13 @@
             }
           ]
         },
+        "elements": {
+          "type": "array",
+          "description": "Ordered Markdown blocks for a text card.",
+          "items": {
+            "$ref": "#/definitions/InfoCardTextElement"
+          }
+        },
         "condition": {
           "oneOf": [
             {
@@ -1778,6 +1785,68 @@
         "Link",
         "Download"
       ]
+    },
+    "InfoCardTextElement": {
+      "title": "InfoCardTextElement",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "collapsible": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Show a toggle above this block and hide its text initially.",
+              "$ref": "#/definitions/CollapsibleLabels"
+            }
+          ]
+        }
+      }
+    },
+    "CollapsibleLabels": {
+      "title": "CollapsibleLabels",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expand",
+        "collapse"
+      ],
+      "properties": {
+        "expand": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "collapse": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        }
+      }
     },
     "Dictionary`2": {
       "title": "Dictionary`2",

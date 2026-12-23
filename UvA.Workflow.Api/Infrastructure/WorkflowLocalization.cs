@@ -132,6 +132,13 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         Title = Resolve(card.Title),
         EmptyText = Resolve(card.EmptyText),
         Content = Resolve(card.Content),
+        Elements = card.Elements?.Select(element => element with
+        {
+            Text = Resolve(element.Text),
+            Collapsible = element.Collapsible is { } labels
+                ? labels with { Expand = Resolve(labels.Expand), Collapse = Resolve(labels.Collapse) }
+                : null
+        }).ToArray(),
         Fields = card.Fields?.Select(field => field with
         {
             Title = Resolve(field.Title), Value = ResolveValue(field.Value)

@@ -398,6 +398,9 @@ public partial class ModelParser
 
     private void PreProcess(InfoCard card, WorkflowDefinition workflowDefinition)
     {
+        static bool IsBlank(BilingualString? text) =>
+            string.IsNullOrWhiteSpace(text?.En) && string.IsNullOrWhiteSpace(text?.Nl);
+
         if (!card.Enabled)
             return;
         if (card.Type == null || (card.Type != InfoCardType.Messages && card.Title == null))
@@ -417,10 +420,19 @@ public partial class ModelParser
                     PreProcess(user, workflowDefinition);
                 break;
             case InfoCardType.Text:
-                if (card.Content == null ||
-                    (string.IsNullOrWhiteSpace(card.Content.En) && string.IsNullOrWhiteSpace(card.Content.Nl)))
+                if (card.Elements.Length == 0 && IsBlank(card.Content))
                     throw new Exception(
                         $"Info card '{card.Name}' in '{workflowDefinition.Name}' has type 'Text' but no content.");
+                foreach (var element in card.Elements)
+                {
+                    if (IsBlank(element.Text))
+                        throw new Exception(
+                            $"Info card '{card.Name}' in '{workflowDefinition.Name}' requires text for each element.");
+                    if (element.Collapsible is { } labels && (IsBlank(labels.Expand) || IsBlank(labels.Collapse)))
+                        throw new Exception(
+                            $"Info card '{card.Name}' in '{workflowDefinition.Name}' requires both expand and collapse labels.");
+                }
+
                 break;
             case InfoCardType.Links:
                 if (card.Items.Length == 0)
