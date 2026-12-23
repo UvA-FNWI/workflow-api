@@ -127,6 +127,9 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
             : null
     };
 
+    private CollapsibleLabels? ResolveLabels(CollapsibleLabels? labels) =>
+        labels == null ? null : labels with { Expand = Resolve(labels.Expand), Collapse = Resolve(labels.Collapse) };
+
     private InfoCardDto Apply(InfoCardDto card) => card with
     {
         Title = Resolve(card.Title),
@@ -135,9 +138,7 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         Elements = card.Elements?.Select(element => element with
         {
             Text = Resolve(element.Text),
-            Collapsible = element.Collapsible is { } labels
-                ? labels with { Expand = Resolve(labels.Expand), Collapse = Resolve(labels.Collapse) }
-                : null
+            Collapsible = ResolveLabels(element.Collapsible)
         }).ToArray(),
         Fields = card.Fields?.Select(field => field with
         {
@@ -163,7 +164,8 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
         Callout = element.Callout is { } callout
             ? callout with { Title = Resolve(callout.Title), Text = Resolve(callout.Text) }
             : null,
-        Text = Resolve(element.Text)
+        Text = Resolve(element.Text),
+        Collapsible = ResolveLabels(element.Collapsible)
     };
 
     public QuestionDto Apply(QuestionDto question)

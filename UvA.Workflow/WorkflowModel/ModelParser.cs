@@ -384,6 +384,22 @@ public partial class ModelParser
             throw new Exception(
                 $"Form {formName} has a page element that mixes types ({string.Join(", ", setKinds)}). " +
                 "A page element must be exactly one of 'question', 'callout' or 'text'.");
+
+        if (element.Collapsible is { } labels)
+        {
+            if (IsBlank(element.Text))
+                throw new Exception($"Form {formName} only supports 'collapsible' on non-empty text elements.");
+            ValidateCollapsibleLabels(labels, $"Form {formName}");
+        }
+    }
+
+    private static bool IsBlank(BilingualString? text) =>
+        string.IsNullOrWhiteSpace(text?.En) && string.IsNullOrWhiteSpace(text?.Nl);
+
+    private static void ValidateCollapsibleLabels(CollapsibleLabels labels, string source)
+    {
+        if (IsBlank(labels.Expand) || IsBlank(labels.Collapse))
+            throw new Exception($"{source} requires both expand and collapse labels.");
     }
 
     private void PreProcess(Effect[] effects)
@@ -398,9 +414,6 @@ public partial class ModelParser
 
     private void PreProcess(InfoCard card, WorkflowDefinition workflowDefinition)
     {
-        static bool IsBlank(BilingualString? text) =>
-            string.IsNullOrWhiteSpace(text?.En) && string.IsNullOrWhiteSpace(text?.Nl);
-
         if (!card.Enabled)
             return;
         if (card.Type == null || (card.Type != InfoCardType.Messages && card.Title == null))
@@ -428,9 +441,8 @@ public partial class ModelParser
                     if (IsBlank(element.Text))
                         throw new Exception(
                             $"Info card '{card.Name}' in '{workflowDefinition.Name}' requires text for each element.");
-                    if (element.Collapsible is { } labels && (IsBlank(labels.Expand) || IsBlank(labels.Collapse)))
-                        throw new Exception(
-                            $"Info card '{card.Name}' in '{workflowDefinition.Name}' requires both expand and collapse labels.");
+                    if (element.Collapsible is { } labels)
+                        ValidateCollapsibleLabels(labels, $"Info card '{card.Name}' in '{workflowDefinition.Name}'");
                 }
 
                 break;
