@@ -25,7 +25,7 @@ public class StepHeaderStatusTests
     [Theory]
     [InlineData(true, "Submitted on 14-04-2026")]
     [InlineData(false, "Waiting for submission")]
-    public void Resolver_UsesConfiguredProgressHeaderWithDefaultInfoType(bool submitted, string expectedLabel)
+    public void Resolver_UsesConfiguredProgressHeaderWithDefaultNeutralType(bool submitted, string expectedLabel)
     {
         var modelService = new ModelService(new ModelParser(new DictionaryProvider(new()
         {
@@ -51,11 +51,45 @@ public class StepHeaderStatusTests
         var status = new StepProgressResolver(modelService).ResolveHeader(GetStep(modelService, "Start"), instance);
 
         Assert.NotNull(status);
-        Assert.Equal(StepHeaderPillType.Info, status.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, status.Type);
         Assert.NotNull(status.Label);
         Assert.Equal(expectedLabel, status.Label.En);
         if (!submitted)
             Assert.Equal("Wacht op indiening", status.Label.Nl);
+    }
+
+    [Theory]
+    [InlineData("Grey", "Neutral")]
+    [InlineData("Blue", "Info")]
+    [InlineData("Orange", "Attention")]
+    [InlineData("Green", "Success")]
+    [InlineData("Red", "Error")]
+    public void Resolver_UsesConfiguredIconAndProgressColorsAndHeaderType(string color, string type)
+    {
+        var modelService = new ModelService(new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = "name: Project\nsteps: [Start]",
+            ["Project/Steps/Start.yaml"] = $"""
+                                            name: Start
+                                            icon:
+                                              type: checkmark-solid
+                                              color: {color}
+                                            progress:
+                                              - color: {color}
+                                                header:
+                                                  type: {type}
+                                            """
+        })));
+        var instance = CreateInstance("Project", "Start", []);
+        var context = modelService.CreateContext(instance);
+        var progress =
+            StepProgressResolver.ResolveProgress(modelService.WorkflowDefinitions["Project"], "Start", context);
+        var step = GetStep(modelService, "Start");
+        var header = new StepProgressResolver(modelService).ResolveHeader(step, context);
+
+        Assert.Equal(color, progress.Color.ToString());
+        Assert.Equal(progress.Color, step.Icon?.Color);
+        Assert.Equal(type, header?.Type.ToString());
     }
 
     [Fact]
@@ -69,7 +103,7 @@ public class StepHeaderStatusTests
 
         Assert.NotNull(status);
         Assert.NotNull(status.Label);
-        Assert.Equal(StepHeaderPillType.Info, status!.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, status!.Type);
         Assert.Equal($"Wait for approval before {deadlineDate:dd/MM}", status.Label.En);
         Assert.Equal($"Wacht op goedkeuring voor {deadlineDate:dd-MM}", status.Label.Nl);
     }
@@ -138,7 +172,7 @@ public class StepHeaderStatusTests
 
         Assert.NotNull(status);
         Assert.NotNull(status.Label);
-        Assert.Equal(StepHeaderPillType.Info, status!.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, status!.Type);
         Assert.Equal($"Wait for approval before {deadlineDate:dd/MM}", status.Label.En);
         Assert.Equal($"Wacht op goedkeuring voor {deadlineDate:dd-MM}", status.Label.Nl);
     }
@@ -198,7 +232,7 @@ public class StepHeaderStatusTests
 
         Assert.NotNull(status);
         Assert.NotNull(status.Label);
-        Assert.Equal(StepHeaderPillType.Info, status!.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, status!.Type);
         Assert.Equal("Submitted on 14-04-2026", status.Label.En);
         Assert.Equal("Ingediend op 14-04-2026", status.Label.Nl);
     }
@@ -222,7 +256,7 @@ public class StepHeaderStatusTests
 
         Assert.NotNull(subject.HeaderStatus);
         Assert.NotNull(subject.HeaderStatus.Label);
-        Assert.Equal(StepHeaderPillType.Info, subject.HeaderStatus!.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, subject.HeaderStatus!.Type);
         Assert.Contains("Wait for approval", subject.HeaderStatus.Label.En);
         Assert.NotNull(subject.Versions!.Current);
         Assert.Empty(subject.Versions.History);
@@ -242,7 +276,7 @@ public class StepHeaderStatusTests
 
         Assert.NotNull(status);
         Assert.NotNull(status.Label);
-        Assert.Equal(StepHeaderPillType.Info, status!.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, status!.Type);
         Assert.Equal("Waiting for approval", status.Label.En);
     }
 
@@ -280,7 +314,7 @@ public class StepHeaderStatusTests
 
         Assert.NotNull(status);
         Assert.NotNull(status.Label);
-        Assert.Equal(StepHeaderPillType.Info, status!.Type);
+        Assert.Equal(StepHeaderPillType.Neutral, status!.Type);
         Assert.Equal("Waiting for approval", status.Label.En);
     }
 
