@@ -33,9 +33,13 @@ public class WorkflowContextEnricher(
                                     lookup is PropertyLookup property && property.Parts[0] == "Assessment")
                                 && batch.WorkflowDefinition.AssessmentConfiguration != null;
             if (hasAssessment)
+            {
                 lookups.AddRange(
                     new PropertyLookup("Course.GradingBasis"),
                     new PropertyLookup("Course.GradeGap"));
+                lookups.AddRange(batch.WorkflowDefinition.AssessmentConfiguration!.GetWarningLookups());
+            }
+
             return new EnrichmentState(batch, lookups, hasAssessment);
         }).ToArray();
 
@@ -59,12 +63,22 @@ public class WorkflowContextEnricher(
                         {
                             var questionResults = s.PageResults
                                 .SelectMany(p => p.QuestionResults)
-                                .ToDictionary(q => q.Name, object (q) => q.Answer);
+                                .ToDictionary(q => q.Name, object? (q) => q.Answer);
                             questionResults.Add("WeightedAverage", s.WeightedAverage);
                             return questionResults;
                         }));
                 dict["FinalGrade"] = result.FinalGradeRounded;
                 context.Values["Assessment"] = dict;
+
+                // Warning conditions can read the final grade or any part's assessment values.
+                foreach (var part in result.PartResults)
+                {
+                    if (!part.PartConfig.Warnings.Any(w => w.Name != null)) continue;
+                    if (dict[part.Name] is not Dictionary<string, object> values) continue;
+                    values.Add("Warnings", part.EvaluateWarnings(context)
+                        .Where(w => w.Warning.Name != null)
+                        .ToDictionary(w => w.Warning.Name!, object (w) => w.IsActive));
+                }
             }
         }
 

@@ -29,10 +29,9 @@ public class AssessmentHelpersTests
             };
         }).ToList();
 
-        var hasEmptyPage = pageResults.Any(p => p.QuestionResults.All(q => q.Answer == 0));
         var totalWeight = pageResults.Sum(p => p.Weight!.Value);
-        var sourceAverage = hasEmptyPage || totalWeight == 0
-            ? 0
+        decimal? sourceAverage = totalWeight == 0
+            ? null
             : Math.Round(
                 pageResults.Sum(p => p.WeightedAverage!.Value * p.Weight!.Value) / totalWeight,
                 2, MidpointRounding.AwayFromZero);
@@ -56,7 +55,7 @@ public class AssessmentHelpersTests
         };
 
     // Builds an AssessmentPartResult with a pre-computed weighted average
-    private static AssessmentPartResult PartResult(string name, decimal weightedAverage)
+    private static AssessmentPartResult PartResult(string name, decimal? weightedAverage)
         => new() { Name = name, Combined = new() { WeightedAverage = weightedAverage } };
 
     // Builds a SubmissionContext from a simple description of pages and answers.
@@ -141,7 +140,7 @@ public class AssessmentHelpersTests
 
         var result = AssessmentHelpers.CalculatePartWeightedAverage(partConfig, sources);
 
-        Assert.Equal(5.73m, Math.Round(result, 2, MidpointRounding.AwayFromZero));
+        Assert.Equal(5.73m, Math.Round(result!.Value, 2, MidpointRounding.AwayFromZero));
     }
 
     [Fact]
@@ -164,11 +163,11 @@ public class AssessmentHelpersTests
 
         var result = AssessmentHelpers.CalculatePartWeightedAverage(partConfig, sources);
 
-        Assert.Equal(5.63m, Math.Round(result, 2, MidpointRounding.AwayFromZero));
+        Assert.Equal(5.63m, Math.Round(result!.Value, 2, MidpointRounding.AwayFromZero));
     }
 
     [Fact]
-    public void CalculatePartWeightedAverage_TwoSources_OneHasEmptyPage_SkipsEmptySource()
+    public void CalculatePartWeightedAverage_SkipsUngradedSource()
     {
         var partConfig = PartConfig(("supervisor", 1), ("reader", 1));
         var sources = new[]
@@ -177,13 +176,8 @@ public class AssessmentHelpersTests
                 ("Report", Page((1, 3), (1, 3), (2, 4), (1, 5), (2, 4), (1, 7))), // avg = 4.25, weight = 8
                 ("Process", Page((1, 7), (1, 7), (1, 7), (2, 7), (1, 7), (1, 7), (1, 7))), // avg = 7,    weight = 8
                 ("Presentation", Page((1, 6), (1, 5), (2, 4)))), // avg = 4.75, weight = 4
-            Source("reader",
-                ("Report", Page((1, 6), (1, 7), (2, 7), (1, 7), (2, 7), (1, 7))), // avg = 6.88, weight = 8
-                ("Process", Page((1, 0), (1, 0), (1, 0), (2, 0), (1, 0), (1, 0), (1, 0))), // empty → source avg = 0
-                ("Presentation", Page((1, 5), (1, 6), (2, 7)))) // avg = 6.25, weight = 4
+            new SourceResult { Name = "reader" }
         };
-        // reader has an empty page → reader.WeightedAverage = 0 → skipped entirely
-        // part avg: (supervisor avg 5.45 * 1) / 1 = 5.45
 
         var result = AssessmentHelpers.CalculatePartWeightedAverage(partConfig, sources);
 
@@ -191,20 +185,12 @@ public class AssessmentHelpersTests
     }
 
     [Fact]
-    public void CalculatePartWeightedAverage_AllSourcesHaveEmptyPage_ReturnsZero()
+    public void CalculatePartWeightedAverage_NoGradedSources_ReturnsNull()
     {
         var partConfig = PartConfig(("supervisor", 1));
-        var sources = new[]
-        {
-            Source("supervisor",
-                ("Report", Page((1, 6), (1, 7), (2, 7), (1, 7), (2, 7), (1, 7))), // filled
-                ("Process", Page((1, 0), (1, 0), (1, 0), (2, 0), (1, 0), (1, 0), (1, 0))), // empty
-                ("Presentation", Page((1, 5), (1, 6), (2, 7)))) // filled
-        };
+        var result = AssessmentHelpers.CalculatePartWeightedAverage(partConfig, [new() { Name = "supervisor" }]);
 
-        var result = AssessmentHelpers.CalculatePartWeightedAverage(partConfig, sources);
-
-        Assert.Equal(0m, result);
+        Assert.Null(result);
     }
 
     [Fact]
@@ -262,7 +248,7 @@ public class AssessmentHelpersTests
         var parts = new[]
         {
             PartResult("WrittenReport", 8.0m),
-            PartResult("Presentation", 0m) // not submitted yet
+            PartResult("Presentation", null) // not submitted yet
         };
         // Only WrittenReport submitted → (8 * 60) / 60 = 8.0
 
@@ -278,8 +264,8 @@ public class AssessmentHelpersTests
         var config = Config(("WrittenReport", 60), ("Presentation", 40));
         var parts = new[]
         {
-            PartResult("WrittenReport", 0m),
-            PartResult("Presentation", 0m)
+            PartResult("WrittenReport", null),
+            PartResult("Presentation", null)
         };
 
         var (resultUnrounded, resultRounded) = AssessmentHelpers.CalculateFinalGrade(config, parts);
@@ -470,7 +456,7 @@ public class AssessmentHelpersTests
             GradeSource("supervisor", ("Product", 60, 8.88), ("Process", 40, 4.5)),
             GradeSource("reviewer", ("Product", 60, 5))
         };
-        if (includeBlankSource) sources.Add(GradeSource("third", ("Product", 60, 0)));
+        if (includeBlankSource) sources.Add(new SourceResult { Name = "third" });
 
         var combined = AssessmentHelpers.CalculateCombined(part, sources);
 
@@ -517,9 +503,21 @@ public class AssessmentHelpersTests
     }
 
     [Fact]
-    public void CalculateSourceResult_EmptyAnswers_ReturnsZeroWeightedAverage()
+    public void CalculateSourceResult_AnUnansweredPageDoesNotCountAsZero()
     {
-        // All answers are 0.0 → page is considered not filled in
+        var (form, context) = CreateContext("supervisor", "supervisor",
+            ("Report", [("Quality", 1, 8.0)]), ("Process", [("Clarity", 1, 0.0)]));
+        context.Values.Remove("supervisor.Clarity");
+
+        var result = AssessmentHelpers.CalculateSourceResult(form, context, pageName: null);
+
+        Assert.Null(result.PageResults.Single(page => page.Name == "Process").WeightedAverage);
+        Assert.Equal(8m, result.WeightedAverage);
+    }
+
+    [Fact]
+    public void CalculateSourceResult_ExplicitZeroGrades_ReturnsZeroWeightedAverage()
+    {
         var (form, context) = CreateContext("supervisor", "supervisor",
             ("Report", [("Quality", 2, 0.0), ("Depth", 1, 0.0)]));
 
@@ -549,6 +547,10 @@ public class AssessmentHelpersTests
     [
         [3.3m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 3.5f],
         [4.444m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 4.5f],
+        [5.25m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
+        [5.30m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
+        [5.40m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
+        [5.45m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half, GradeGap = false }, 5.0f],
         [5.4999m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 5.0f],
         [5.5m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 5.5f],
         [5.6m, new AssessmentConfiguration { GradingBasis = GradingBasis.Half }, 5.5f],
