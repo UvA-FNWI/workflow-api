@@ -22,7 +22,7 @@ public record BilingualTemplate(Template En, Template Nl)
 
 public partial record Template : Expression
 {
-    private record Part();
+    private abstract record Part;
 
     private record Value(Expression Content) : Part;
 
@@ -38,7 +38,6 @@ public partial record Template : Expression
     public Template(string template)
     {
         var matches = TemplateExpression().Matches(template);
-        Properties = matches.Select(m => (Lookup)m.Value[2..^2].Trim()).ToArray();
         var i = 0;
         foreach (Match match in matches)
         {
@@ -49,7 +48,7 @@ public partial record Template : Expression
         }
 
         _parts.Add(new Text(template[i..]));
-        Properties = _parts.Where(p => p is Value).Cast<Value>().SelectMany(v => v.Content.Properties).ToArray();
+        Properties = _parts.OfType<Value>().SelectMany(v => v.Content.Properties).ToArray();
     }
 
     /// True when the source contains at least one expression (i.e. it is not a plain literal).
@@ -58,7 +57,7 @@ public partial record Template : Expression
     public override string Execute(ObjectContext context, CultureInfo? culture = null)
         => Apply(context, culture);
 
-    private static string? Render(Value v, ObjectContext context, CultureInfo? culture)
+    private static string? RenderValue(Value v, ObjectContext context, CultureInfo? culture)
     {
         var result = v.Content.Execute(context, culture);
 
@@ -72,21 +71,36 @@ public partial record Template : Expression
     }
 
     public string Apply(ObjectContext context, CultureInfo? culture = null)
+        => Render(context, culture, encodeUrlValues: false)!;
+
+    /// <summary>Preserve the configured URL structure while treating each expression as a single value.</summary>
+    public string? ApplyUrl(ObjectContext context)
+        => Render(context, CultureInfo.InvariantCulture, encodeUrlValues: true);
+
+    private string? Render(ObjectContext context, CultureInfo? culture, bool encodeUrlValues)
     {
         var builder = new StringBuilder();
         foreach (var part in _parts)
-            builder.Append(part switch
+        {
+            if (part is Text text)
+                builder.Append(text.Content);
+            else if (part is Value expression)
             {
-                Text t => t.Content,
-                Value v => Render(v, context, culture),
-                _ => null
-            });
+                var value = RenderValue(expression, context, culture);
+                if (encodeUrlValues)
+                {
+                    if (string.IsNullOrWhiteSpace(value) || value is "." or "..") return null;
+                    value = Uri.EscapeDataString(value);
+                }
+
+                builder.Append(value);
+            }
+        }
+
         return builder.ToString();
     }
 
-    /// <summary>
-    /// This incomprehensible thing ensures balanced curly braces
-    /// </summary>
+    // Match expressions with balanced pairs of double braces.
     [GeneratedRegex(@"\{\{(?:[^{}]|\{(?!\{)|\}(?!\})|(?<open>\{\{)|(?<-open>\}\}))*(?(open)(?!))\}\}")]
     private static partial Regex TemplateExpression();
 }

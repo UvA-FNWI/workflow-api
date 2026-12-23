@@ -129,6 +129,7 @@ public partial class ModelParser
 
             definition.Forms = Read<Form>(definition.SourceFolder);
             definition.Screens = Read<Screen>(definition.SourceFolder);
+            definition.InstancePages = Read<InstancePage>(definition.SourceFolder, "Pages");
             definition.AllSteps = Read<Step>(definition.SourceFolder);
 
             var stepTemplatesByName = ReadTemplates(StepTemplates, definition);
@@ -239,6 +240,7 @@ public partial class ModelParser
         WorkflowDefinitions.Values.ForEach(ValidateStopWhen);
         WorkflowDefinitions.Values.ForEach(ValidateComputedReads);
         WorkflowDefinitions.Values.ForEach(ValidateImports);
+        WorkflowDefinitions.Values.ForEach(ValidateInstancePages);
 
         ValidateUserSources();
     }

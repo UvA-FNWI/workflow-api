@@ -20,6 +20,7 @@ public class Worker(IHostApplicationLifetime lifetime) : BackgroundService
             typeof(WorkflowDefinition),
             typeof(Form),
             typeof(Screen),
+            typeof(InstancePage),
             typeof(Role),
             typeof(Step),
             typeof(ValueSet),
