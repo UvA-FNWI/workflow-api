@@ -94,6 +94,37 @@ public class FormPreviewTests
         Assert.Equal("English-only help", question.Description?.Nl);
     }
 
+    [Fact]
+    public async Task PreviewPreservesVisibleChoices()
+    {
+        var (service, instance, model) = Create();
+        var definition = model.WorkflowDefinitions["Project"];
+        var choice = new ChoicePropertyDefinition
+        {
+            Name = "Options",
+            Type = "Choice",
+            ParentType = definition,
+            Values =
+            [
+                new() { Name = "Always" },
+                new()
+                {
+                    Name = "Extra",
+                    Condition = new() { Value = new() { Property = "ShowExtra", Equal = "true" } }
+                }
+            ]
+        };
+        definition.Properties.Add(choice);
+        var page = definition.Forms.Single(form => form.Name == "Review").Pages[0];
+        page.PageElements = [.. page.PageElements, new() { Question = choice.Name, QuestionDefinition = choice }];
+
+        var dto = FormPreviewDto.Create(await service.Evaluate(instance, "Review", Values("{}"), default));
+
+        var answer = Assert.Single(dto.Answers, item => item.QuestionName == choice.Name);
+        Assert.NotNull(answer.VisibleChoices);
+        Assert.Equal(["Always"], answer.VisibleChoices);
+    }
+
     [Theory]
     [InlineData("{}", 0, 1, null)]
     [InlineData("{\"Score\":0}", 1, 1, 0d)]

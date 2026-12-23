@@ -32,6 +32,7 @@ public record Expression
         }
     }
 
+    // Function types always declare TOut last, so the parser can check the return type without calling the function.
     internal Type? FunctionResultType =>
         this is Call(Identifier(var name), _) && Functions.TryGetValue(name, out var function)
             ? function.GetType().GetGenericArguments()[^1]

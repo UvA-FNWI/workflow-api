@@ -76,8 +76,9 @@ public partial class ModelParser
         try
         {
             if (property.IsArray) throw new ArgumentException("Date bounds require a single date");
-            var min = Validate(property.Minimum);
-            var max = Validate(property.Maximum);
+            var bounds = property.Bounds;
+            var min = Validate(bounds.Minimum);
+            var max = Validate(bounds.Maximum);
             if (min > max) throw new ArgumentException("minDate is later than maxDate");
         }
         catch (Exception exception)
@@ -92,7 +93,7 @@ public partial class ModelParser
             if (expression == null) return null;
             ValidateExpression(expression, knownSources);
 
-            if (expression is Text(var literal) && DatePropertyDefinition.TryDate(literal, out var date)) return date;
+            if (expression is Text(var literal) && DateBounds.TryDate(literal, out var date)) return date;
             if (expression is Identifier(var name) &&
                 property.ParentType.Properties.GetOrDefault(name) is { } source &&
                 (source.IsArray || source.DataType is not (DataType.Date or DataType.DateTime)))
@@ -123,7 +124,7 @@ public partial class ModelParser
         }
 
         foreach (var date in definition.Properties.OfType<DatePropertyDefinition>())
-            definition.ValidateReadLookups(date.BoundLookups);
+            definition.ValidateReadLookups(date.Bounds.Lookups);
 
         var permissionLookups = definition.PermissionAndStepLookups.ToArray();
         try

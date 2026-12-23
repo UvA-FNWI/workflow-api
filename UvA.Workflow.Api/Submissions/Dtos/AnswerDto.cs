@@ -37,7 +37,8 @@ public record AnswerDto(
     internal static AnswerDto FromAnswer(Answer answer, ArtifactReference[]? files = null,
         AnswerChangeGroupDto[]? changes = null) =>
         new(answer.Id, answer.QuestionName, answer.FormName, answer.WorkflowDefinition,
-            answer.IsVisible, answer.ValidationError, answer.Value, files, answer.VisibleChoices, changes)
+            answer.IsVisible, answer.ValidationError, answer.Value, files,
+            VisibleChoices: answer.VisibleChoices, Changes: changes)
         {
             MinDate = answer.MinDate,
             MaxDate = answer.MaxDate
