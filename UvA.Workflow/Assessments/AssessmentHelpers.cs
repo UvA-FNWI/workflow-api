@@ -6,25 +6,35 @@ namespace UvA.Workflow.Assessments;
 
 public static class AssessmentHelpers
 {
+    public static IEnumerable<(AssessmentWarning Warning, bool IsActive)> EvaluateWarnings(
+        this AssessmentPartResult part, ObjectContext context, IEnumerable<SourceResult>? visibleSources = null)
+    {
+        if (part.PartConfig.Warnings.Length == 0) yield break;
+
+        var partContext = part.Owner?.Context ?? context;
+        var grades = (visibleSources ?? part.SourceResults)
+            .Where(s => FormSubmissionState.GetSubmissionEventIds(s.Form)
+                .Any(id => partContext.Get(id + "Event") is DateTime))
+            .Select(s => s.RoundedWeightedAverage)
+            .ToArray();
+        var lowest = grades.Min();
+        var highest = grades.Max();
+        foreach (var warning in part.PartConfig.Warnings)
+        {
+            var discrepancy = warning.MaximumDiscrepancy > 0 && highest - lowest >= warning.MaximumDiscrepancy;
+            var crossesThreshold = warning.InflectionPoint != 0 &&
+                                   lowest < warning.InflectionPoint && highest > warning.InflectionPoint;
+            yield return (warning, (discrepancy || crossesThreshold) && warning.Condition.IsMet(partContext));
+        }
+    }
+
     public static (decimal Unrounded, float Rounded) CalculateFinalGrade(AssessmentConfiguration config,
         IEnumerable<AssessmentPartResult> partResults)
     {
-        var totalPartWeight = config.Parts.Sum(p => p.Weight);
-        if (totalPartWeight <= 0) return (0, 0);
-
-        var partsWithResults = config.Parts
-            .Select(part => (Part: part, Result: partResults.FirstOrDefault(r => r.Name == part.Name)))
-            .Where(pair => pair.Result != null && pair.Result.Combined.WeightedAverage != 0)
-            .ToList();
-
-        if (partsWithResults.Count == 0) return (0, 0);
-
-        var submittedWeight = partsWithResults.Sum(pair => pair.Part.Weight);
-        var weightedSum = partsWithResults
-            .Sum(pair => pair.Result!.Combined.WeightedAverage * pair.Part.Weight);
-
-        var unrounded = weightedSum / submittedWeight;
-        return (unrounded, ApplyRounding(unrounded, config));
+        var grades = config.Parts.Join(partResults, part => part.Name, result => result.Name,
+            (part, result) => (result.Combined.WeightedAverage, part.Weight));
+        var average = CalculateWeightedAverage(grades);
+        return average is { } grade ? (grade, ApplyRounding(grade, config)) : (0, 0);
     }
 
     public static float ApplyRounding(decimal grade, AssessmentConfiguration config)
@@ -36,7 +46,7 @@ public static class AssessmentHelpers
             { GradeGap: true } when grade is > 5m and < 6m
                 => (float)Math.Round(grade, 0, MidpointRounding.AwayFromZero),
             { GradingBasis: GradingBasis.Half }
-                => grade is > 5.4m and < 5.5m
+                => grade is >= 5m and < 5.5m
                     ? 5.0f
                     : (float)Math.Round(grade * 2, 0, MidpointRounding.AwayFromZero) / 2,
             { GradingBasis: GradingBasis.Decimal }
@@ -48,7 +58,7 @@ public static class AssessmentHelpers
         return config.GradingBasis is GradingBasis.PassFail ? rounded : Math.Clamp(rounded, 1f, 10f);
     }
 
-    public static decimal CalculatePartWeightedAverage(
+    public static decimal? CalculatePartWeightedAverage(
         AssessmentPart partConfig,
         IEnumerable<SourceResult> sourceResults)
     {
@@ -59,13 +69,13 @@ public static class AssessmentHelpers
         {
             if (sourceConfig.Weight == 0) continue;
             var sourceResult = sourceList.FirstOrDefault(s => s.Name == sourceConfig.Name);
-            if (sourceResult == null || sourceResult.WeightedAverage == 0) continue;
+            if (sourceResult?.WeightedAverage == null) continue;
 
             gradedSources.Add((sourceConfig.Weight, sourceResult));
         }
 
         var totalSourceWeight = gradedSources.Sum(source => source.Weight);
-        if (totalSourceWeight == 0) return 0;
+        if (totalSourceWeight == 0) return null;
 
         var pagesByName = gradedSources
             .SelectMany(source => source.Result.PageResults
@@ -92,7 +102,7 @@ public static class AssessmentHelpers
             totalPageWeight += pageWeight;
         }
 
-        if (totalPageWeight == 0) return 0;
+        if (totalPageWeight == 0) return null;
 
         // Additive adjustments are applied to each assessor's grade.
         var adjustment = gradedSources.Sum(source => source.Result.PageResults.Sum(page => page.Sum) * source.Weight)
@@ -122,10 +132,8 @@ public static class AssessmentHelpers
                         return new PageResult
                         {
                             Name = group.Key,
-                            WeightedAverage = totalWeight != 0 &&
-                                              results.Any(entry => entry.Page.WeightedAverage != null)
-                                ? results.Sum(entry => entry.Page.WeightedAverage * entry.Weight) / totalWeight
-                                : null,
+                            WeightedAverage = CalculateWeightedAverage(results.Select(entry =>
+                                (entry.Page.WeightedAverage, entry.Weight))),
                             Weight =
                                 results.Select(entry => entry.Page.Weight).FirstOrDefault(weight => weight != null),
                             Sum = totalWeight == 0
@@ -177,38 +185,40 @@ public static class AssessmentHelpers
             .Where(page => string.IsNullOrEmpty(pageName) || page.Name == pageName)
             .Select(page =>
             {
-                var questions = page.Questions
-                    .OfType<WeightedPropertyDefinition>()
-                    .Where(field => field.Calculation != null)
-                    .Where(field => field.Condition.IsMet(formContext))
-                    .Select(field =>
+                var pageWeight = pageWeights[page];
+                decimal? weightedSum = null;
+                var questions = new List<QuestionResult>();
+                foreach (var field in page.Questions.OfType<WeightedPropertyDefinition>())
+                {
+                    if (field.Calculation == null || !field.Condition.IsMet(formContext)) continue;
+                    var answerKey = context.Get(
+                        form.PropertyName != null ? $"{form.PropertyName}.{field.Name}" : field.Name);
+                    var answer = answerKey switch
                     {
-                        var answerKey = context.Get(
-                            form.PropertyName != null ? $"{form.PropertyName}.{field.Name}" : field.Name);
-                        var weight = field.Calculation?.Weight;
-                        return new QuestionResult
-                        {
-                            Name = field.Name,
-                            Weight = weight,
-                            Type = field.Calculation!.Type,
-                            Percentage = totalWeight == 0 || weight == null
-                                ? null
-                                : weight / totalWeight * 100,
-                            Answer = answerKey switch
-                            {
-                                double d => d,
-                                string s => (field as ChoicePropertyDefinition)?.Values
-                                    ?.FirstOrDefault(v => v.Name == s)?.Value ?? 0,
-                                _ => 0
-                            }
-                        };
-                    }).ToList();
+                        double d => d,
+                        string s => (field as ChoicePropertyDefinition)?.Values
+                            ?.FirstOrDefault(v => v.Name == s)?.Value,
+                        _ => null
+                    };
+                    var weight = field.Calculation.Weight;
+                    if (weight is not null and not 0 && answer.HasValue)
+                        weightedSum = (weightedSum ?? 0) + (decimal)answer.Value * weight.Value;
+
+                    questions.Add(new QuestionResult
+                    {
+                        Name = field.Name,
+                        Weight = weight,
+                        Type = field.Calculation.Type,
+                        Percentage = totalWeight == 0 ? null : weight / totalWeight * 100,
+                        Answer = answer ?? 0
+                    });
+                }
 
                 return new PageResult
                 {
                     Name = page.Name,
-                    Weight = pageWeights[page],
-                    WeightedAverage = CalculatePageWeightedAverage(questions),
+                    Weight = pageWeight,
+                    WeightedAverage = pageWeight == 0 ? null : weightedSum / pageWeight,
                     Sum = CalculatePageSum(questions),
                     QuestionResults = questions
                 };
@@ -217,7 +227,8 @@ public static class AssessmentHelpers
         return new SourceResult
         {
             Name = form.Name,
-            WeightedAverage = CalculateSourceWeightedAverage(pageResults),
+            WeightedAverage = CalculateWeightedAverage(pageResults.Select(page =>
+                (page.WeightedAverage, page.Weight ?? 0))) + pageResults.Sum(page => page.Sum),
             PageResults = pageResults,
             Form = form
         };
@@ -228,24 +239,17 @@ public static class AssessmentHelpers
             .Where(r => r.Type is CalculationType.Sum)
             .Sum(r => (decimal)r.Answer);
 
-    private static decimal? CalculatePageWeightedAverage(ICollection<QuestionResult> results)
+    private static decimal? CalculateWeightedAverage(IEnumerable<(decimal? Grade, decimal Weight)> values)
     {
-        var totalWeight = results.Where(r => r.Weight != null).Sum(r => r.Weight);
-        var weightedSum = results.Where(r => r.Weight != null).Sum(r => (decimal)r.Answer * r.Weight);
+        decimal weightedSum = 0;
+        decimal totalWeight = 0;
+        foreach (var (grade, weight) in values)
+        {
+            if (grade == null) continue;
+            weightedSum += grade.Value * weight;
+            totalWeight += weight;
+        }
 
         return totalWeight == 0 ? null : weightedSum / totalWeight;
-    }
-
-    private static decimal CalculateSourceWeightedAverage(IEnumerable<PageResult> pages)
-    {
-        var pageList = pages.ToList();
-
-        decimal totalWeight = pageList.Where(p => p.Weight != null).Sum(p => p.Weight!.Value);
-        if (totalWeight == 0) return 0;
-
-        decimal weightedSum = pageList
-            .Where(p => p.Weight != null && p.WeightedAverage != null)
-            .Sum(p => p.WeightedAverage!.Value * p.Weight!.Value);
-        return weightedSum / totalWeight + pageList.Sum(s => s.Sum);
     }
 }
