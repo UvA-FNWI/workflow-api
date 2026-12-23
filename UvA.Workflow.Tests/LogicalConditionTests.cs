@@ -49,6 +49,31 @@ public class LogicalConditionTests
     }
 
     [Fact]
+    public void ModelParser_ResolvesNamedConditionOnStepAction()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
+            ["Project/Roles/Reviewer.yaml"] = "name: Reviewer",
+            ["Project/Conditions/CanReview.yaml"] = "event: Submitted",
+            ["Project/Steps/Review.yaml"] = """
+                                            actions:
+                                              - name: Approve
+                                                roles: [Reviewer]
+                                                type: Execute
+                                                condition: CanReview
+                                            """
+        }));
+        var action = parser.WorkflowDefinitions["Project"].Steps.Single().Actions.Single();
+        var context = new ObjectContext(new());
+
+        Assert.False(action.Condition.IsMet(context));
+        context.Values["SubmittedEvent"] = DateTime.UnixEpoch;
+        context.Values["SubmittedEventActive"] = true;
+        Assert.True(action.Condition.IsMet(context));
+    }
+
+    [Fact]
     public void ModelParser_InlineCheckTakesPrecedenceOverNamedCondition()
     {
         var parser = new ModelParser(new DictionaryProvider(new()
