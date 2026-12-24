@@ -6,6 +6,16 @@ namespace UvA.Workflow.Expressions;
 
 public record Expression
 {
+    private IEnumerable<Expression> Children => this switch
+    {
+        Call(_, var arguments) => arguments,
+        Operator(_, var left, var right) => [left, right],
+        Index(var target, var key) => [target, key],
+        _ => []
+    };
+
+    internal virtual IEnumerable<string> TemplateErrors => Children.SelectMany(child => child.TemplateErrors);
+
     /// <summary>Checks executable expressions without needing instance data.</summary>
     public void Validate()
     {
@@ -14,22 +24,22 @@ public record Expression
             case Call(Identifier(var name), var arguments):
                 if (!Functions.TryGetValue(name, out var function))
                     throw new ArgumentException($"Unknown function '{name}'");
-                if (arguments.Length != function.GetType().GetGenericArguments().Length - 1)
-                    throw new ArgumentException($"Invalid number of arguments for '{name}'");
-                foreach (var argument in arguments) argument.Validate();
+                var expected = function.GetType().GetGenericArguments().Length - 1;
+                if (arguments.Length != expected)
+                    throw new ArgumentException(
+                        $"Invalid number of arguments for '{name}' (expected {expected}, got {arguments.Length})");
                 break;
-            case Operator(OperatorType.Equal, var left, var right):
-                left.Validate();
-                right.Validate();
-                break;
-            case Index(var expression, Int(var index)) when index >= 0:
-                expression.Validate();
-                break;
+            case Template template when template.TemplateErrors.FirstOrDefault() is { } error:
+                throw new ArgumentException(error);
+            case Operator(OperatorType.Equal, _, _):
+            case Index(_, Int(>= 0)):
             case Boolean or Int or Double or Text or Identifier or Template:
                 break;
             default:
                 throw new ArgumentException("Unsupported expression");
         }
+
+        foreach (var child in Children) child.Validate();
     }
 
     // Function types always declare TOut last, so the parser can check the return type without calling the function.

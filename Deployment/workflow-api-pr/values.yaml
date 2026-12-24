@@ -70,6 +70,7 @@ apiPaths:
   - /Submissions
   - /FormPreviews
   - /WorkflowDefinitions
+  - /WorkflowDrafts
   - /Users
   - /Organizations
   - /WorkflowInstances

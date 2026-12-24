@@ -470,6 +470,19 @@ public class FormPreviewTests
     }
 
     [Fact]
+    public async Task PreviewSkipsABrokenTemplateDefaultAndKeepsOtherAnswers()
+    {
+        var (service, instance, model) = Create();
+        model.WorkflowDefinitions["Project"].Properties.Single(p => p.Name == "Title").Default =
+            """template("{{ formatDate(StartDate) }}")""";
+
+        var preview = await service.Evaluate(instance, "Review", Values("""{"Score":2}"""), default);
+
+        Assert.Null(preview.Answers.Single(a => a.QuestionName == "Title").Value);
+        Assert.Equal(2, preview.Answers.Single(a => a.QuestionName == "Score").Value?.GetDouble());
+    }
+
+    [Fact]
     public async Task PreviewUsesTemporaryAnswersAndReadableProjectDefaultsWithoutChangingSavedData()
     {
         var (service, instance, _) = Create();
