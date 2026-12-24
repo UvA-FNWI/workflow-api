@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Api.WorkflowDefinitions.Dtos;
 using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using SortDirection = UvA.Workflow.WorkflowModel.SortDirection;
@@ -11,7 +12,7 @@ public record ScreenDataDto(
     ScreenColumnDto[] Columns,
     ScreenRowDto[] Rows,
     ScreenGroupDto[]? Groups = null,
-    BulkAction[]? BulkActions = null)
+    BulkActionDto[]? BulkActions = null)
 {
     public static ScreenDataDto Create(Screen screen, WorkflowDefinition definition, ScreenColumnDto[] columns,
         ScreenRowDto[] rows, bool canBulkEdit,
@@ -25,7 +26,32 @@ public record ScreenDataDto(
             columns,
             rows,
             groups,
-            screen.BulkActions);
+            screen.BulkActions.Select(BulkActionDto.Create).ToArray());
+    }
+}
+
+public record BulkActionDto(
+    string Action,
+    BilingualString Label,
+    Icon Icon,
+    PageElementDto[] Description)
+{
+    public static BulkActionDto Create(BulkAction action)
+    {
+        var context = new ObjectContext([]);
+
+        return new BulkActionDto(
+            action.Action,
+            action.Label,
+            action.Icon,
+            action.Description
+                .Where(element => element.IsVisible(context))
+                .Select(element => element.Callout is { } callout
+                    ? new PageElementDto(
+                        PageElementKind.Callout, null, CalloutDto.Create(callout, context), null)
+                    : new PageElementDto(
+                        PageElementKind.Text, null, null, element.TextTemplate?.Apply(context)))
+                .ToArray());
     }
 }
 

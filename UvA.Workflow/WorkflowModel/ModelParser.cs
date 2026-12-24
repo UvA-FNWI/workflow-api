@@ -686,6 +686,15 @@ public partial class ModelParser
         foreach (var bulkAction in screen.BulkActions)
         {
             var actions = workflowDefinition.AllActions.Where(a => a.Name == bulkAction.Action).ToArray();
+            foreach (var element in bulkAction.Description)
+            {
+                if ((element.Text == null) == (element.Callout == null))
+                    throw new Exception(
+                        $"Bulk action '{bulkAction.Action}' elements must contain exactly one of 'text' or 'callout'.");
+                PreProcess(element.Condition);
+                PreProcess(element.Callout?.Condition);
+            }
+
             string? error = null;
             if (string.IsNullOrWhiteSpace(bulkAction.Action))
                 error = "action is required.";

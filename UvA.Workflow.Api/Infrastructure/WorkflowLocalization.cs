@@ -108,12 +108,11 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
 
     private ScreenColumnDto Apply(ScreenColumnDto column) => column with { Title = Resolve(column.Title) };
 
-    private BulkAction Apply(BulkAction action)
+    private BulkActionDto Apply(BulkActionDto action) => action with
     {
-        var localized = action.Clone();
-        localized.Label = Resolve(action.Label);
-        return localized;
-    }
+        Label = Resolve(action.Label),
+        Description = action.Description.Select(Apply).ToArray()
+    };
 
     private StepDto Apply(StepDto step) => step with
     {

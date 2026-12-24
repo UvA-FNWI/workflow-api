@@ -61,7 +61,7 @@ public class BulkAction
     [Required] public string Action { get; set; } = null!;
     [Required] public BilingualString Label { get; set; } = null!;
     [Required] public Icon Icon { get; set; } = null!;
-
+    public StepElement[] Description { get; set; } = [];
     public BulkAction Clone() => (BulkAction)MemberwiseClone();
 }
 
