@@ -9,6 +9,7 @@ using UvA.Workflow.Events;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Submissions;
+using UvA.Workflow.Users;
 
 namespace UvA.Workflow.Api.WorkflowInstances;
 
@@ -236,8 +237,15 @@ public class WorkflowInstancesController(
             return NotFound();
 
         modelService.EnsureWritable(instance, parts);
-        var groups = await search.Search(instance, property, query, ct, parts.Length > 1 ? parts[0] : null);
-        return Ok(groups.Select(UserSearchGroupDto.Create).ToArray());
+        try
+        {
+            var groups = await search.Search(instance, property, query, ct, parts.Length > 1 ? parts[0] : null);
+            return Ok(groups.Select(UserSearchGroupDto.Create).ToArray());
+        }
+        catch (DirectoryUnavailableException)
+        {
+            return DirectoryUnavailable;
+        }
     }
 
     /// <summary>

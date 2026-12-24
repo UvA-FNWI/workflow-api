@@ -3,6 +3,7 @@ using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using UvA.Workflow.Infrastructure;
+using UvA.Workflow.Users;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.WorkflowInstances;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -145,8 +146,15 @@ public class AnswersController(
         if (!statuses[property.Name].IsVisible)
             return Forbidden();
 
-        var groups = await search.Search(context.Instance, property, query, ct, context.Form.PropertyName);
-        return Ok(groups.Select(UserSearchGroupDto.Create).ToArray());
+        try
+        {
+            var groups = await search.Search(context.Instance, property, query, ct, context.Form.PropertyName);
+            return Ok(groups.Select(UserSearchGroupDto.Create).ToArray());
+        }
+        catch (DirectoryUnavailableException)
+        {
+            return DirectoryUnavailable;
+        }
     }
 
     [HttpGet("{instanceId}/{submissionId}/{questionName}/CurrentChoices")]
