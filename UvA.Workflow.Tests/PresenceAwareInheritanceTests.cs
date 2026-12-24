@@ -180,6 +180,25 @@ public class PresenceAwareInheritanceTests
     }
 
     [Fact]
+    public void SingleProgressMarker_CanBeInheritedAndExplicitlyDisabled()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Base/Entity.yaml"] = "name: Base\nsteps: [Group]",
+            ["Base/Steps/Group.yaml"] = "name: Group\nsingleProgressMarker: true\nchildren: [A]",
+            ["Base/Steps/A.yaml"] = "name: A",
+            ["Child/Entity.yaml"] = "name: Child\ninheritsFrom: Base",
+            ["Child/Steps/Group.yaml"] = "name: Group\ntitle: New title",
+            ["Override/Entity.yaml"] = "name: Override\ninheritsFrom: Base",
+            ["Override/Steps/Group.yaml"] = "name: Group\nsingleProgressMarker: false"
+        }));
+
+        Assert.True(Step(parser.WorkflowDefinitions["Child"], "Group").SingleProgressMarker);
+        Assert.False(Step(parser.WorkflowDefinitions["Override"], "Group").SingleProgressMarker);
+        Assert.False(Step(parser.WorkflowDefinitions["Base"], "A").SingleProgressMarker);
+    }
+
+    [Fact]
     public void ConditionallySkippedAlongsideStep_IsNeitherActiveNorABlocker()
     {
         var parser = new ModelParser(new DictionaryProvider(new()

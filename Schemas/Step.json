@@ -81,6 +81,10 @@
       "description": "Controls how child steps appear in the parent card. Defaults to Combined.",
       "$ref": "#/definitions/StepChildrenLayout"
     },
+    "singleProgressMarker": {
+      "type": "boolean",
+      "description": "Show one parent marker in the progress bar instead of separate markers for sequential children."
+    },
     "children": {
       "type": "array",
       "description": "Child steps of this step",
