@@ -56,6 +56,7 @@ public partial class ModelParser
         GlobalRoles = Read<Role>();
         Services = Read<Service>();
         ValidateServices(Services);
+        Services.ForEach(ValidateServiceTemplates);
         ValueSets = Read<ValueSet>();
         NamedConditions = Read<Condition>();
         StepTemplates = Read<StepTemplate>();
@@ -235,6 +236,7 @@ public partial class ModelParser
         ValueSets.ForEach(PreProcess);
 
         WorkflowDefinitions.Values.ForEach(PreProcess);
+        WorkflowDefinitions.Values.ForEach(ValidateTemplates);
         // All definitions must be prepared before checking inputs of referenced computed properties.
         WorkflowDefinitions.Values.ForEach(ValidateStopWhen);
         WorkflowDefinitions.Values.ForEach(ValidateComputedReads);
@@ -402,6 +404,7 @@ public partial class ModelParser
         if (card.Type == null || (card.Type != InfoCardType.Messages && card.Title == null))
             throw new Exception($"Info card '{card.Name}' in '{workflowDefinition.Name}' requires type and title.");
 
+        PreProcess(card.Condition);
         switch (card.Type)
         {
             case InfoCardType.User:
@@ -438,6 +441,9 @@ public partial class ModelParser
 
         ValidateReservedPropertyNames(workflowDefinition);
         PreProcess(workflowDefinition.StopWhen);
+        foreach (var part in workflowDefinition.AssessmentConfiguration?.Parts ?? [])
+            PreProcessWarnings(part);
+
         foreach (var action in workflowDefinition.AllActions.Where(a => a.Type == RoleAction.Preview))
         {
             if (!workflowDefinition.GlobalActions.Contains(action) || action.Steps.Length != 0)
@@ -481,6 +487,23 @@ public partial class ModelParser
         ValidateComputedWrites(workflowDefinition);
 
         workflowDefinition.ModelParser = this;
+    }
+
+    private void PreProcessWarnings(AssessmentPart part)
+    {
+        var names = new HashSet<string>();
+        foreach (var warning in part.Warnings)
+        {
+            PreProcess(warning.Condition);
+            if (warning.Name is not { } name) continue;
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('.'))
+                throw new Exception($"Assessment part '{part.Name}' has an invalid warning name '{name}'.");
+            if (!names.Add(name))
+                throw new Exception($"Assessment part '{part.Name}' has duplicate warning name '{name}'.");
+        }
+
+        if (names.Count > 0 && part.Sources.Any(source => source.Name == "Warnings"))
+            throw new Exception($"Assessment part '{part.Name}' reserves source name 'Warnings' for named warnings.");
     }
 
     private static void ValidateStopWhen(WorkflowDefinition definition)
@@ -843,6 +866,7 @@ public partial class ModelParser
                                               $"Invalid data type {workflow.Type} for property {workflow.Name}");
 
         PreProcess(propertyDefinition.Condition);
+        PreProcess(propertyDefinition.Validation);
         PreProcess(propertyDefinition.OnSave);
 
         if (propertyDefinition.LinkedTo != null &&

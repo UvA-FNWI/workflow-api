@@ -18,7 +18,7 @@ public class StepProgressResolver(ModelService modelService)
         "Completed ({{ dateShort(LastEvent) }})", "Afgerond ({{ dateShort(LastEvent) }})"))!;
 
     private static readonly ProgressInformationDto StoppedProgress =
-        new(new BilingualString("Stopped", "Gestopt"), StatusColor.Red);
+        new(new BilingualString("Stopped", "Gestopt"), StatusColor.None);
 
     public StepHeaderStatusDto? ResolveHeader(Step step, WorkflowInstance instance)
         => ResolveHeader(step, ObjectContext.Create(instance, modelService));
@@ -84,17 +84,23 @@ public class StepProgressResolver(ModelService modelService)
 
     private static ProgressInformationDto ResolveStoppedProgress(Condition? stopWhen, ObjectContext context)
     {
-        var template = stopWhen?.MessageTemplate;
-        if (template == null && stopWhen?.Part is Or alternatives)
-            template = alternatives.FirstOrDefault(branch => branch.IsMet(context))?.MessageTemplate;
+        var matchedCondition = stopWhen switch
+        {
+            { Not: false, Part: Or alternatives } => alternatives.FirstOrDefault(branch => branch.IsMet(context)),
+            { Not: false } when stopWhen.IsMet(context) => stopWhen,
+            _ => null
+        };
+        var eventId = matchedCondition is { Not: false, Part: EventCondition condition } ? condition.Id : null;
+        var template = stopWhen?.MessageTemplate ?? matchedCondition?.MessageTemplate;
 
         if (template != null)
-            return new ProgressInformationDto(template.Apply(context), StatusColor.Red);
+            return StoppedProgress with { Text = template.Apply(context), Event = eventId };
 
+        var progress = StoppedProgress with { Event = eventId };
         if (GetStopEventDate(stopWhen, context) is not { } date)
-            return StoppedProgress;
+            return progress;
 
-        return StoppedProgress with { Text = StoppedProgress.Text + FormattableString.Invariant($" ({date:dd/MM})") };
+        return progress with { Text = progress.Text + FormattableString.Invariant($" ({date:dd/MM})") };
     }
 
     private static DateTime? GetStopEventDate(Condition? condition, ObjectContext context)

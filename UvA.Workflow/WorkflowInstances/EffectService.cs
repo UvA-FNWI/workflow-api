@@ -375,7 +375,7 @@ public class EffectService(
         );
 
         var isDisabled = service.Disabled != null
-                         && bool.TryParse(Template.Create(service.Disabled).Apply(optionContext), out var d)
+                         && bool.TryParse(Template.Create(service.Disabled).Execute(optionContext), out var d)
                          && d;
         if (isDisabled)
         {
@@ -388,11 +388,11 @@ public class EffectService(
         var client = new HttpClient
         {
             BaseAddress = service.BaseUrl != null
-                ? new Uri(Template.Create(service.BaseUrl).Apply(optionContext))
+                ? new Uri(Template.Create(service.BaseUrl).Execute(optionContext))
                 : null
         };
         foreach (var header in service.Headers)
-            client.DefaultRequestHeaders.Add(header.Key, Template.Create(header.Value).Apply(optionContext));
+            client.DefaultRequestHeaders.Add(header.Key, Template.Create(header.Value).Execute(optionContext));
 
         var missingInputs = inputs.GetMissingInputs(context);
 
@@ -404,7 +404,7 @@ public class EffectService(
 
         var requestContext = inputs.CreateRequestContext(context);
         var request = new HttpRequestMessage(new HttpMethod(operation.Method),
-            Template.Create(operation.Url).Apply(requestContext));
+            Template.Create(operation.Url).Execute(requestContext));
         request.Content = await BuildRequestContent(operation, requestContext, ct);
 
         var result = await client.SendAsync(request, ct);
@@ -463,7 +463,7 @@ public class EffectService(
             context.Values.Add(effect.Name ?? operation.Name, operation.Outputs.ToDictionary(
                 Lookup (o) => o.Name,
                 object (o) => o.Template != null
-                    ? Template.Create(o.Template).Apply(responseContext!)
+                    ? Template.Create(o.Template).Execute(responseContext!)
                     : response.GetProperty(o.Path!).ToString())
             );
         }
@@ -503,7 +503,7 @@ public class EffectService(
     {
         Dictionary<object, object> dict => dict.ToDictionary(o => o.Key.ToString()!, o => Process(o.Value, context)),
         List<object> list => list.Select(o => Process(o, context)).ToList(),
-        string s => Template.Create(s).Apply(context),
+        string s => Template.Create(s).Execute(context),
         _ => source
     };
 }
