@@ -4,6 +4,15 @@ using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.Assessments;
 
+public readonly record struct PercentageBasis(decimal TotalWeight, decimal? PartPercentage = null)
+{
+    public decimal? PercentageOf(decimal? weight)
+    {
+        if (TotalWeight == 0) return null;
+        return PartPercentage is { } share ? weight * share / TotalWeight : weight / TotalWeight * 100;
+    }
+}
+
 public static class AssessmentHelpers
 {
     public static IEnumerable<(AssessmentWarning Warning, bool IsActive)> EvaluateWarnings(
@@ -170,6 +179,18 @@ public static class AssessmentHelpers
             return weights.Length == 0 ? (decimal?)null : weights.Sum();
         });
 
+    public static PercentageBasis GetPercentageBasis(Form form, Page page, decimal? pageWeight, decimal formWeight)
+    {
+        if (page.AssessmentPart == null) return new PercentageBasis(formWeight);
+
+        var parts = form.ActualForm.WorkflowDefinition.AssessmentConfiguration!.Parts;
+        var total = parts.Sum(part => part.Weight);
+        if (total == 0) return default;
+
+        var share = parts.Get(page.AssessmentPart).Weight / total * 100;
+        return new PercentageBasis(pageWeight ?? 0, share);
+    }
+
     public static SourceResult CalculateSourceResult(Form form, ObjectContext context,
         string? pageName)
     {
@@ -186,6 +207,7 @@ public static class AssessmentHelpers
             .Select(page =>
             {
                 var pageWeight = pageWeights[page];
+                var basis = GetPercentageBasis(form, page, pageWeight, totalWeight);
                 decimal? weightedSum = null;
                 var questions = new List<QuestionResult>();
                 foreach (var field in page.Questions.OfType<WeightedPropertyDefinition>())
@@ -209,7 +231,7 @@ public static class AssessmentHelpers
                         Name = field.Name,
                         Weight = weight,
                         Type = field.Calculation.Type,
-                        Percentage = totalWeight == 0 ? null : weight / totalWeight * 100,
+                        Percentage = basis.PercentageOf(weight),
                         Answer = answer ?? 0
                     });
                 }

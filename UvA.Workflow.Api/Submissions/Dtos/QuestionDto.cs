@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using UvA.Workflow.Assessments;
 using UvA.Workflow.Messages;
 using UvA.Workflow.WorkflowModel;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -41,20 +42,23 @@ public abstract record QuestionDto
     public QuestionMessagesDto? Messages { get; init; }
 
     public static QuestionDto Create(PropertyDefinition property, decimal totalWeight)
+        => Create(property, new PercentageBasis(totalWeight));
+
+    public static QuestionDto Create(PropertyDefinition property, PercentageBasis basis)
         => property switch
         {
             StringPropertyDefinition text => new StringQuestionDto(text),
             DatePropertyDefinition date => new DateQuestionDto(date),
             DateTimePropertyDefinition dateTime => new DateTimeQuestionDto(dateTime),
-            IntPropertyDefinition integer => new IntQuestionDto(integer, totalWeight),
-            DoublePropertyDefinition number => new DoubleQuestionDto(number, totalWeight),
+            IntPropertyDefinition integer => new IntQuestionDto(integer, basis),
+            DoublePropertyDefinition number => new DoubleQuestionDto(number, basis),
             CheckPropertyDefinition check => new CheckQuestionDto(check),
-            CurrencyPropertyDefinition currency => new CurrencyQuestionDto(currency, totalWeight),
+            CurrencyPropertyDefinition currency => new CurrencyQuestionDto(currency, basis),
             FilePropertyDefinition file => new FileQuestionDto(file),
             UserPropertyDefinition user => new UserQuestionDto(user),
-            ChoicePropertyDefinition choice => new ChoiceQuestionDto(choice, totalWeight),
+            ChoicePropertyDefinition choice => new ChoiceQuestionDto(choice, basis),
             ReferencePropertyDefinition reference => new ReferenceQuestionDto(reference),
-            ObjectPropertyDefinition embedded => new ObjectQuestionDto(embedded, totalWeight),
+            ObjectPropertyDefinition embedded => new ObjectQuestionDto(embedded, basis),
             _ => throw new ArgumentException($"Unsupported property type: {property.GetType().Name}")
         };
 }
@@ -72,10 +76,10 @@ public record QuestionMessagesDto(string InstanceId, string QuestionName, bool C
 
 public abstract record WeightedQuestionDto : QuestionDto
 {
-    protected WeightedQuestionDto(WeightedPropertyDefinition property, decimal totalWeight) : base(property)
+    protected WeightedQuestionDto(WeightedPropertyDefinition property, PercentageBasis basis) : base(property)
     {
         Weight = property.Calculation?.Weight;
-        Percentage = totalWeight == 0 || Weight == null ? null : Weight / totalWeight * 100;
+        Percentage = basis.PercentageOf(Weight);
     }
 
     public decimal? Weight { get; init; }
@@ -112,14 +116,14 @@ public record DateTimeQuestionDto : QuestionDto
 
 public record IntQuestionDto : WeightedQuestionDto
 {
-    public IntQuestionDto(IntPropertyDefinition property, decimal totalWeight) : base(property, totalWeight)
+    public IntQuestionDto(IntPropertyDefinition property, PercentageBasis basis) : base(property, basis)
     {
     }
 }
 
 public record DoubleQuestionDto : WeightedQuestionDto
 {
-    public DoubleQuestionDto(DoublePropertyDefinition property, decimal totalWeight) : base(property, totalWeight)
+    public DoubleQuestionDto(DoublePropertyDefinition property, PercentageBasis basis) : base(property, basis)
     {
     }
 }
@@ -133,7 +137,7 @@ public record CheckQuestionDto : QuestionDto
 
 public record CurrencyQuestionDto : WeightedQuestionDto
 {
-    public CurrencyQuestionDto(CurrencyPropertyDefinition property, decimal totalWeight) : base(property, totalWeight)
+    public CurrencyQuestionDto(CurrencyPropertyDefinition property, PercentageBasis basis) : base(property, basis)
     {
     }
 }
@@ -162,7 +166,7 @@ public record UserQuestionDto : QuestionDto
 
 public record ChoiceQuestionDto : WeightedQuestionDto
 {
-    public ChoiceQuestionDto(ChoicePropertyDefinition property, decimal totalWeight) : base(property, totalWeight)
+    public ChoiceQuestionDto(ChoicePropertyDefinition property, PercentageBasis basis) : base(property, basis)
     {
         Choices = (property.Values ?? []).Select(value => new ChoiceDto(
             value.Name, value.Text ?? value.Name, value.Description, value.Value)).ToArray();
@@ -191,11 +195,11 @@ public record ReferenceQuestionDto : QuestionDto
 
 public record ObjectQuestionDto : QuestionDto
 {
-    public ObjectQuestionDto(ObjectPropertyDefinition property, decimal totalWeight) : base(property)
+    public ObjectQuestionDto(ObjectPropertyDefinition property, PercentageBasis basis) : base(property)
     {
         WorkflowDefinition = property.WorkflowDefinition?.Name;
         Control = property.Control;
-        SubProperties = property.WorkflowDefinition?.Properties.Select(child => Create(child, totalWeight)).ToArray();
+        SubProperties = property.WorkflowDefinition?.Properties.Select(child => Create(child, basis)).ToArray();
     }
 
     public string? WorkflowDefinition { get; init; }

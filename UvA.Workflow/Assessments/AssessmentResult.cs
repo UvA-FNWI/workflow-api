@@ -66,7 +66,7 @@ public class QuestionResult : INamed
     public decimal? Weight { get; set; }
 
     /// <summary>
-    /// The percentage of the weight of the answer in relation to all other questions in the form
+    /// The question's share of the final grade for mapped pages, or of the form otherwise.
     /// </summary>
     public decimal? Percentage { get; set; }
 

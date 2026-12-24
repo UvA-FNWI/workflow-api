@@ -338,6 +338,11 @@ public partial class ModelParser
 
         foreach (var ent in form.Pages)
         {
+            if (ent.AssessmentPart is { } part &&
+                workflowDefinition.AssessmentConfiguration?.Parts.Contains(part) != true)
+                throw new Exception(
+                    $"Form '{form.Name}' page '{ent.Name}' references unknown assessment part '{part}'.");
+
             foreach (var element in ent.PageElements)
             {
                 ValidatePageElement(element, form.Name);

@@ -37,6 +37,11 @@ public class Page : INamed
     public PageLayout Layout { get; set; }
 
     /// <summary>
+    /// Optional assessment part whose share of the final grade is divided among this page's weighted questions.
+    /// </summary>
+    public string? AssessmentPart { get; set; }
+
+    /// <summary>
     /// List of page elements
     /// </summary>
     [YamlMember(Alias = "elements")]

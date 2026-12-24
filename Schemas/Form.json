@@ -180,6 +180,13 @@
           "description": "Layout of the page. Condensed will show the questions in a table",
           "$ref": "#/definitions/PageLayout"
         },
+        "assessmentPart": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "description": "Optional assessment part whose share of the final grade is divided among this page's weighted questions."
+        },
         "elements": {
           "type": "array",
           "description": "List of page elements",

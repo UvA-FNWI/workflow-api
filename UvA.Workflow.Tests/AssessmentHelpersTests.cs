@@ -361,6 +361,48 @@ public class AssessmentHelpersTests
     }
 
     [Fact]
+    public void MappedPages_DisplayFinalGradeSharesWithoutChangingGrades()
+    {
+        var (form, context) = CreateContext("supervisor", "supervisor",
+            ("Lab", [("Planning", 1, 8.0), ("Skills", 9, 7.0)]),
+            ("Report", [("Title", 1, 6.0), ("Body", 17, 7.0)]),
+            ("Writing", [("Language", 1, 9.0)]));
+        form.WorkflowDefinition.AssessmentConfiguration =
+            Config(("Practical", 80), ("Thesis", 90), ("Guidance", 10), ("Presentation", 20));
+        var original = AssessmentHelpers.CalculateSourceResult(form, context, null);
+        form.Pages[0].AssessmentPart = "Practical";
+        form.Pages[1].AssessmentPart = "Thesis";
+        form.Pages[2].AssessmentPart = "Guidance";
+
+        var pages = FormDto.Create(form, context).Pages;
+        Assert.Equal(new decimal?[] { 40, 45, 5 }, pages.Select(page => page.Percentage));
+        var result = AssessmentHelpers.CalculateSourceResult(form, context, null);
+        Assert.Equal(original.WeightedAverage, result.WeightedAverage);
+        Assert.Equal(7.1m, result.PageResults[0].WeightedAverage);
+        var expected = new decimal?[] { 4, 36, 2.5m, 42.5m, 5 };
+        Assert.Equal(expected, pages.SelectMany(p => p.Elements)
+            .Select(e => Assert.IsAssignableFrom<WeightedQuestionDto>(e.Question).Percentage));
+        Assert.Equal(expected, result.PageResults.SelectMany(p => p.QuestionResults).Select(q => q.Percentage));
+    }
+
+    [Fact]
+    public void MappedPage_UsesUnroundedPartShareAndHandlesZeroTotal()
+    {
+        var (form, context) = CreateContext("supervisor", "supervisor",
+            ("Report", [("Title", 1, 6.0), ("Body", 1, 8.0)]));
+        form.Pages[0].AssessmentPart = "Thesis";
+        form.WorkflowDefinition.AssessmentConfiguration = Config(("Thesis", 1), ("Presentation", 2));
+        var page = Assert.Single(FormDto.Create(form, context).Pages);
+        Assert.Equal(33.33m, page.Percentage);
+        Assert.Equal(1m / 3m * 100 / 2, Assert.IsType<DoubleQuestionDto>(page.Elements[0].Question).Percentage);
+
+        form.WorkflowDefinition.AssessmentConfiguration = Config(("Thesis", 0));
+        page = Assert.Single(FormDto.Create(form, context).Pages);
+        Assert.Null(page.Percentage);
+        Assert.Null(Assert.IsType<DoubleQuestionDto>(page.Elements[0].Question).Percentage);
+    }
+
+    [Fact]
     public void CalculateSourceResult_OnlyGradesPagesAssignedToTheSource()
     {
         var (form, context) = CreateContext("assessor", "assessor",

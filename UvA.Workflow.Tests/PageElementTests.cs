@@ -9,6 +9,24 @@ public class PageElementTests
         def.Forms.Get(formName).Pages.Single(p => p.Name == pageName);
 
     [Fact]
+    public void Page_WithUnknownAssessmentPart_Throws()
+    {
+        var provider = new DictionaryProvider(new()
+        {
+            ["Base/Entity.yaml"] = "name: Base",
+            ["Base/Forms/Edit.yaml"] = """
+                                       name: Edit
+                                       pages:
+                                         - name: Report
+                                           assessmentPart: UnknownPart
+                                       """
+        });
+
+        var error = Assert.Throws<Exception>(() => new ModelParser(provider));
+        Assert.Contains("page 'Report' references unknown assessment part 'UnknownPart'", error.Message);
+    }
+
+    [Fact]
     public void PageElement_WithoutAnyType_Throws()
     {
         var provider = new DictionaryProvider(new()

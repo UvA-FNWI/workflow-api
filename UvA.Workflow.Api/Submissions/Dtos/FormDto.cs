@@ -24,41 +24,39 @@ public record FormDto(
             AssessmentHelpers.GetPageWeights(allPages.Where(page => page.Condition.IsMet(context)), context);
         var totalWeight = pageWeights.Values.Sum() ?? 0;
 
-        var questions = activePages
-            .SelectMany(p => p.Questions)
-            .Distinct()
-            .ToDictionary(property => property, property =>
+        PageDto CreatePage(Page page, int index)
+        {
+            var isInCurrentForm = currentFormPages.Contains(page);
+            if (!activePages.Contains(page))
+                return PageDto.Create(index, page, [], isInCurrentForm, false, null);
+
+            var weight = pageWeights[page];
+            var basis = AssessmentHelpers.GetPercentageBasis(form, page, weight, totalWeight);
+            var questions = page.Questions.Distinct().ToDictionary(property => property, property =>
             {
-                var question = QuestionDto.Create(property, totalWeight);
+                var question = QuestionDto.Create(property, basis);
                 if (instanceId == null || messageActions == null)
                     return question;
 
                 var path = form.PropertyName == null ? property.Name : $"{form.PropertyName}.{property.Name}";
                 return WithMessages(question, form.WorkflowDefinition, instanceId, path, messageActions);
             });
+            var elements = page.PageElements.Select(e => PageElementDto.Create(e, questions, context))
+                .OfType<PageElementDto>();
+            var percentage = basis.PercentageOf(weight);
+            return PageDto.Create(index, page, elements, isInCurrentForm, true,
+                percentage == null ? null : Math.Round(percentage.Value, 2, MidpointRounding.AwayFromZero));
+        }
+
         // Prefer the overriding form's own title; fall back to the target form's title, then its name.
-        var title = form.Title ?? form.ActualForm.Title ?? form.ActualForm.Name;
-        var originalForm = form;
-        form = form.ActualForm;
+        var actual = form.ActualForm;
         return new FormDto(
-            form.Name,
-            title,
-            allPages.Select((p, i) =>
-            {
-                var isInCurrentForm = currentFormPages.Any(page => page.Name == p.Name);
-                var isActive = activePages.Any(page => page.Name == p.Name);
-                var pageElements = isActive
-                    ? p.PageElements.Select(e => PageElementDto.Create(e, questions, context))
-                        .OfType<PageElementDto>()
-                    : [];
-                decimal? percentage = isActive && totalWeight != 0 && pageWeights.GetValueOrDefault(p) is { } weight
-                    ? Math.Round(weight / totalWeight * 100, 2, MidpointRounding.AwayFromZero)
-                    : null;
-                return PageDto.Create(i, p, pageElements, isInCurrentForm, isActive, percentage);
-            }).ToArray(),
-            form.Layout,
-            originalForm.Step,
-            FormConfirmationDto.Create(form.Confirmation, context)
+            actual.Name,
+            form.Title ?? actual.Title ?? actual.Name,
+            allPages.Select(CreatePage).ToArray(),
+            actual.Layout,
+            form.Step,
+            FormConfirmationDto.Create(actual.Confirmation, context)
         );
     }
 
