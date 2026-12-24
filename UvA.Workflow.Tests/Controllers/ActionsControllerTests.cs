@@ -160,6 +160,50 @@ public class ActionsControllerTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task BrokenMailTemplate_ShowsAnErrorWithoutSubmittingTheMarkerAsMail()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Coordinator"], "ApprovalCoordinator");
+        const string actionName = "CoordinatorApproved";
+        var action = (await _instanceService.GetAllowedActions(instance, _ct))
+            .Single(candidate => candidate.Action.Name == actionName).Action;
+        var email = new Email { To = "student@example.test", Body = "Start: {{ formatDate(StartDate) }}" };
+        action.OnAction = [new Effect { SendMail = email }];
+
+        var preview = ActionDto.Create((await _instanceService.GetAllowedActions(instance, _ct))
+            .Single(candidate => candidate.Action.Name == actionName));
+        var input = new ExecuteActionInputDto(preview.Type, instance.Id, preview.Name, new JobInput(preview.Mail));
+        var result = await controller.ExecuteAction(input, _ct);
+
+        var payload = Assert.IsType<ExecuteActionPayloadDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Empty(_mailServiceMock.Invocations);
+        Assert.Null(preview.Mail);
+        Assert.Contains("[TEMPLATE ERROR]", preview.Title.En);
+        Assert.NotNull(payload.Result.Error);
+    }
+
+    [Fact]
+    public async Task Actions_ExecuteAction_LocalizesRenderedToast()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Coordinator"], "ApprovalCoordinator");
+        _modelService.WorkflowDefinitions[instance.WorkflowDefinition].Languages = ["nl"];
+        const string actionName = "CoordinatorApproved";
+        var action = (await _instanceService.GetAllowedActions(instance, _ct))
+            .Single(candidate => candidate.Action is { Type: RoleAction.Execute, Name: actionName }).Action;
+        var toast = new Toast { Type = ToastType.Success, Message = new("Approved {{ Id }}", "Goedgekeurd {{ Id }}") };
+        action.OnAction = [new Effect { Toast = toast }];
+
+        var result = await controller.ExecuteAction(new ExecuteActionInputDto(ActionType.Execute, instance.Id,
+            actionName), _ct);
+
+        var payload = Assert.IsType<ExecuteActionPayloadDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        var message = Assert.IsType<ToastResult>(payload.Result.Toast);
+        Assert.Equal(ToastType.Success, message.Type);
+        Assert.Equal($"Goedgekeurd {instance.Id}", message.Message.En);
+        Assert.Equal($"Goedgekeurd {instance.Id}", message.Message.Nl);
+        Assert.Equal("Approved {{ Id }}", toast.Message.En);
+    }
+
+    [Fact]
     public async Task Actions_StoppedWorkflow_OnlyAllowsConfiguredRecovery()
     {
         var (controller, instance) = BuildControllerWithRoles(["Coordinator"], "Subject");
@@ -191,25 +235,27 @@ public class ActionsControllerTests : ControllerTestsBase
         definition.Roles.Single(role => role.Name == "LocalAdmin").Actions.Add(reopen);
 
         var paused = await Execute("Pause");
-        Assert.True(paused.WorkflowStopped);
-        Assert.Equal("Paused", paused.StopMessage?.En);
-        Assert.Equal("Gepauzeerd", paused.StopMessage?.Nl);
+        var pausedProgress = Assert.IsType<ProgressInformationDto>(paused.StoppedProgress);
+        Assert.Equal("Paused", pausedProgress.Text.En);
+        Assert.Equal("Gepauzeerd", pausedProgress.Text.Nl);
+        Assert.Equal("Pause", pausedProgress.Event);
         await AssertForbidden("Pause");
         var cancelled = await Execute("Cancel");
-        Assert.True(cancelled.WorkflowStopped);
-        Assert.Equal("Cancelled", cancelled.StopMessage?.En);
+        var cancelledProgress = Assert.IsType<ProgressInformationDto>(cancelled.StoppedProgress);
+        Assert.Equal("Cancelled", cancelledProgress.Text.En);
+        Assert.Equal("Cancel", cancelledProgress.Event);
         await AssertForbidden("Reopen");
 
         MockCurrentUser("LocalAdmin");
         var reopened = await Execute("Reopen");
-        Assert.True(reopened.WorkflowStopped);
-        Assert.Equal("Paused", reopened.StopMessage?.En);
+        var reopenedProgress = Assert.IsType<ProgressInformationDto>(reopened.StoppedProgress);
+        Assert.Equal("Paused", reopenedProgress.Text.En);
+        Assert.Equal("Pause", reopenedProgress.Event);
         Assert.Equal(cancelled.CurrentStep, reopened.CurrentStep);
         Assert.False(reopen.Condition.IsMet(_modelService.CreateContext(instance)));
         MockCurrentUser("Coordinator");
         var resumed = await Execute("Resume");
-        Assert.False(resumed.WorkflowStopped);
-        Assert.Null(resumed.StopMessage);
+        Assert.Null(resumed.StoppedProgress);
 
         async Task<WorkflowInstanceDto> Execute(string name)
         {
@@ -372,7 +418,7 @@ public class ActionsControllerTests : ControllerTestsBase
         var controller =
             new ActionsController(_workflowInstanceRepoMock.Object, _userServiceMock.Object, _rightsService,
                 new ActionExecutionService(_effectService, _jobService, _instanceService, _modelService),
-                _workflowInstanceDtoFactory);
+                _workflowInstanceDtoFactory, _modelService);
 
         return (controller, instance);
     }

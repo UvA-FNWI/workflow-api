@@ -3,7 +3,6 @@ using Serilog;
 using UvA.Workflow.Migrations;
 using UvA.Workflow.WorkflowModel.Conditions;
 using YamlDotNet.Core;
-using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization.NamingConventions;
 using Path = System.IO.Path;
 
@@ -57,6 +56,7 @@ public partial class ModelParser
         GlobalRoles = Read<Role>();
         Services = Read<Service>();
         ValidateServices(Services);
+        Services.ForEach(ValidateServiceTemplates);
         ValueSets = Read<ValueSet>();
         NamedConditions = Read<Condition>();
         StepTemplates = Read<StepTemplate>();
@@ -70,6 +70,7 @@ public partial class ModelParser
                 var definition = Parse<WorkflowDefinition>(Path.Combine(folder, "Entity.yaml"));
                 if (definition == null)
                     throw new Exception($"No valid Entity.yaml in folder {folder}");
+                ValidateLanguages(definition);
                 definition.SourceFolder = folder;
                 return definition;
             })
@@ -235,6 +236,7 @@ public partial class ModelParser
         ValueSets.ForEach(PreProcess);
 
         WorkflowDefinitions.Values.ForEach(PreProcess);
+        WorkflowDefinitions.Values.ForEach(ValidateTemplates);
         // All definitions must be prepared before checking inputs of referenced computed properties.
         WorkflowDefinitions.Values.ForEach(ValidateStopWhen);
         WorkflowDefinitions.Values.ForEach(ValidateComputedReads);
@@ -402,6 +404,7 @@ public partial class ModelParser
         if (card.Type == null || (card.Type != InfoCardType.Messages && card.Title == null))
             throw new Exception($"Info card '{card.Name}' in '{workflowDefinition.Name}' requires type and title.");
 
+        PreProcess(card.Condition);
         switch (card.Type)
         {
             case InfoCardType.User:
@@ -438,6 +441,9 @@ public partial class ModelParser
 
         ValidateReservedPropertyNames(workflowDefinition);
         PreProcess(workflowDefinition.StopWhen);
+        foreach (var part in workflowDefinition.AssessmentConfiguration?.Parts ?? [])
+            PreProcessWarnings(part);
+
         foreach (var action in workflowDefinition.AllActions.Where(a => a.Type == RoleAction.Preview))
         {
             if (!workflowDefinition.GlobalActions.Contains(action) || action.Steps.Length != 0)
@@ -481,6 +487,23 @@ public partial class ModelParser
         ValidateComputedWrites(workflowDefinition);
 
         workflowDefinition.ModelParser = this;
+    }
+
+    private void PreProcessWarnings(AssessmentPart part)
+    {
+        var names = new HashSet<string>();
+        foreach (var warning in part.Warnings)
+        {
+            PreProcess(warning.Condition);
+            if (warning.Name is not { } name) continue;
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('.'))
+                throw new Exception($"Assessment part '{part.Name}' has an invalid warning name '{name}'.");
+            if (!names.Add(name))
+                throw new Exception($"Assessment part '{part.Name}' has duplicate warning name '{name}'.");
+        }
+
+        if (names.Count > 0 && part.Sources.Any(source => source.Name == "Warnings"))
+            throw new Exception($"Assessment part '{part.Name}' reserves source name 'Warnings' for named warnings.");
     }
 
     private static void ValidateStopWhen(WorkflowDefinition definition)
@@ -843,6 +866,7 @@ public partial class ModelParser
                                               $"Invalid data type {workflow.Type} for property {workflow.Name}");
 
         PreProcess(propertyDefinition.Condition);
+        PreProcess(propertyDefinition.Validation);
         PreProcess(propertyDefinition.OnSave);
 
         if (propertyDefinition.LinkedTo != null &&
@@ -958,6 +982,16 @@ public partial class ModelParser
         }
     }
 
+    private static void ValidateLanguages(WorkflowDefinition definition)
+    {
+        if (definition.Declared(d => d.Languages) &&
+            (definition.Languages is not { Length: > 0 } languages ||
+             languages.Any(language => !WorkflowDefinition.SupportedLanguages.Contains(language)) ||
+             languages.Distinct().Count() != languages.Length))
+            throw new ArgumentException(
+                $"Workflow '{definition.Name}' has invalid languages in Entity.yaml. Use [en], [nl], or both without duplicates.");
+    }
+
     private T Parse<T>(string file)
     {
         var content = _contentProvider.GetFile(file);
@@ -965,10 +999,6 @@ public partial class ModelParser
         {
             Log.Debug("Parsing {File} for {Type}", file, typeof(T).Name);
             var obj = _deserializer.Deserialize<T>(content);
-            if (obj is IDeclaredKeys tracked)
-                tracked.DeclaredKeys = ReadMappingKeys(content);
-            if (obj is Screen { BulkEdit: not null } screen)
-                screen.BulkEdit.DeclaredKeys = ReadMappingKeys(content, "bulkEdit");
             if (obj is ITemplate template)
                 template.RootFile = content;
             return obj;
@@ -977,45 +1007,6 @@ public partial class ModelParser
         {
             throw new Exception($"Failed to parse {file}:{ex.Start.Line}:{ex.Start.Column}. {ex.Message}");
         }
-    }
-
-    // Deserialization loses the distinction between omitted keys and explicit default values.
-    private static HashSet<string> ReadMappingKeys(string content, string? mappingName = null)
-    {
-        var parser = new Parser(new StringReader(content));
-        parser.Consume<StreamStart>();
-        if (!parser.TryConsume<DocumentStart>(out _) || !parser.TryConsume<MappingStart>(out _))
-            return [];
-
-        if (mappingName == null)
-            return ReadMappingKeys(parser);
-
-
-        while (parser.TryConsume<Scalar>(out var key))
-        {
-            if (key.Value == mappingName)
-            {
-                parser.Consume<MappingStart>();
-                return ReadMappingKeys(parser);
-            }
-
-            parser.SkipThisAndNestedEvents();
-        }
-
-        return [];
-    }
-
-    private static HashSet<string> ReadMappingKeys(IParser parser)
-    {
-        var keys = new HashSet<string>();
-
-        while (parser.TryConsume<Scalar>(out var key))
-        {
-            keys.Add(key.Value);
-            parser.SkipThisAndNestedEvents();
-        }
-
-        return keys;
     }
 
     private List<T> Read<T>(string? root = null, string? folder = null)

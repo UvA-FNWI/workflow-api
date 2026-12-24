@@ -67,7 +67,10 @@ public class AnswersController(
                 updatedInstance = await workflowInstanceDtoFactory.Create(context.Instance, ct);
             }
 
-            return Ok(new SaveAnswerResponse(true, answers, updatedSubmission, updatedInstance,
+            var definition = modelService.WorkflowDefinitions[context.Instance.WorkflowDefinition];
+            var localization = new WorkflowLocalization(definition);
+            return Ok(new SaveAnswerResponse(true, answers.Select(localization.Apply).ToArray(),
+                updatedSubmission, updatedInstance,
                 User: createdUser != null ? UserSearchResultDto.Create(createdUser) : null));
         }
         catch (ExternalUserCreationException ex)
@@ -115,7 +118,7 @@ public class AnswersController(
         var definition = reference.WorkflowDefinition!;
         return Ok(insts.Select(i => new ChoiceDto(
             i.Id,
-            definition.InstanceTitleTemplate?.Execute(modelService.CreateContext(i)) ?? "nameless",
+            definition.InstanceTitleTemplate?.Apply(modelService.CreateContext(i)) ?? "nameless",
             null,
             null))
         );
@@ -168,7 +171,7 @@ public class AnswersController(
         var insts = await workflowInstanceRepository.GetByIds(ids, ct);
         return Ok(insts.Select(i => new ChoiceDto(
             i.Id,
-            definition.InstanceTitleTemplate?.Execute(modelService.CreateContext(i)) ?? "",
+            definition.InstanceTitleTemplate?.Apply(modelService.CreateContext(i)) ?? "",
             null,
             null)
         ));

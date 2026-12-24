@@ -52,6 +52,20 @@
         }
       ]
     },
+    "languages": {
+      "type": "array",
+      "description": "Languages for workflow text. Omit to inherit from the parent or default to English and Dutch.",
+      "maxItems": 2,
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "en",
+          "nl"
+        ]
+      }
+    },
     "index": {
       "type": [
         "integer",
@@ -374,7 +388,8 @@
       "enum": [
         "Primary",
         "Secondary",
-        "Destructive"
+        "Destructive",
+        "SecondaryDestructive"
       ]
     },
     "RoleAction": {
@@ -1051,6 +1066,19 @@
             },
             {
               "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "condition": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
             }
           ]
         }
@@ -1803,8 +1831,7 @@
       "additionalProperties": false,
       "required": [
         "name",
-        "weight",
-        "maximumDiscrepancy"
+        "weight"
       ],
       "properties": {
         "name": {
@@ -1828,10 +1855,6 @@
         "weight": {
           "type": "number",
           "description": "Weight of this part in the final grade calculation"
-        },
-        "maximumDiscrepancy": {
-          "type": "number",
-          "description": "Show a warning if the discrepancy between the scores is larger than or equal to this value"
         },
         "warnings": {
           "type": "array",
@@ -1857,6 +1880,27 @@
         "label"
       ],
       "properties": {
+        "name": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "description": "Optional name for reading this warning as a boolean at Assessment.<part>.Warnings.<name>."
+        },
+        "condition": {
+          "description": "Optional condition that must also be met for this warning to be active.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
+            }
+          ]
+        },
         "maximumDiscrepancy": {
           "type": "number",
           "description": "Show a warning if the discrepancy between the scores is larger than or equal to this value",

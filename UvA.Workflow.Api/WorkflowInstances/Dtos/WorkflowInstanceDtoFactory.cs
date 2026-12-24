@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Api.Users.Dtos;
 using UvA.Workflow.Api.WorkflowDefinitions.Dtos;
@@ -29,25 +30,29 @@ public class WorkflowInstanceDtoFactory(
     {
         var workflowDefinition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
         var viewerRoles = await rightsService.GetViewerRoles(instance, ct);
-        var visibleCards = workflowDefinition.InfoCards
+        var allowedCards = workflowDefinition.InfoCards
             .Where(card => card.IsVisibleToRoles(viewerRoles) &&
                            (card.Type != InfoCardType.Messages || workflowDefinition.MessagesEnabled))
             .ToArray();
         var context = await instanceService.CreateContext(instance,
             workflowDefinition.PermissionAndStepLookups
                 .Concat(workflowDefinition.Steps.SelectMany(step => step.Lookups))
-                .Concat(visibleCards.SelectMany(card => card.Properties))
+                .Concat(allowedCards.SelectMany(card => card.Condition?.Properties ?? []))
                 .Concat(workflowDefinition.InstanceTitleTemplate?.Properties ?? [])
                 .Concat(workflowDefinition.Fields.SelectMany(field =>
                     field.Properties.Concat(field.Condition?.Properties ?? []))), ct);
-        BilingualString? stopMessage = null;
+        var visibleCards = allowedCards.Where(card => card.Condition.IsMet(context)).ToArray();
+        await instanceService.Enrich(workflowDefinition, [context], visibleCards.SelectMany(card => card.Properties),
+            ct, replaceStep: false);
+
+        ProgressInformationDto? stoppedProgress = null;
         if (context.WorkflowStopped)
         {
             var stopContext = context.WithValues([]);
             await instanceService.Enrich(workflowDefinition, [stopContext],
                 workflowDefinition.StopWhen?.MessageLookups ?? [], ct, replaceStep: false);
-            stopMessage = StepProgressResolver.ResolveProgress(workflowDefinition, instance.CurrentStep, stopContext)
-                .Text;
+            stoppedProgress =
+                StepProgressResolver.ResolveProgress(workflowDefinition, instance.CurrentStep, stopContext);
         }
 
         var actions = await instanceService.GetAllowedActions(instance, ct, context);
@@ -180,7 +185,7 @@ public class WorkflowInstanceDtoFactory(
             return new PreviewableFormDto(form.Name, form.DisplayName,
                 step != null && ownedStepIds.Contains(step) ? step : null, label);
         }).ToArray();
-        return new WorkflowInstanceDto(
+        var dto = new WorkflowInstanceDto(
             instance.Id,
             workflowDefinition.InstanceTitleTemplate?.Apply(displayContext),
             WorkflowDefinitionDto.Create(modelService.WorkflowDefinitions[instance.WorkflowDefinition]),
@@ -199,9 +204,9 @@ public class WorkflowInstanceDtoFactory(
             viewerRoles,
             infoCards,
             previewableForms,
-            context.WorkflowStopped,
-            stopMessage
+            stoppedProgress
         );
+        return new WorkflowLocalization(workflowDefinition).Apply(dto);
     }
 
     private static IEnumerable<string> GetOwnedStepIds(StepDto[] steps)
@@ -477,7 +482,7 @@ public class WorkflowInstanceDtoFactory(
                 card.TitleTemplate!.Apply(context),
                 type,
                 user == null ? null : new InfoCardUserDto(user.DisplayName, user.Picture),
-                card.Fields.Select(field => CreateInfoCardField(workflowDefinition, field, context))
+                card.Fields.Select(field => InfoCardFieldDto.TryCreate(field, context))
                     .OfType<InfoCardFieldDto>().ToArray(),
                 card.EmptyText);
         }
@@ -510,7 +515,8 @@ public class WorkflowInstanceDtoFactory(
 
         if (type == InfoCardType.Text)
         {
-            return new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type, Content: card.Content);
+            return new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type,
+                Content: card.ContentTemplate?.Apply(context));
         }
 
         return new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type);
@@ -520,19 +526,6 @@ public class WorkflowInstanceDtoFactory(
         card.Items.Select(item => InfoCardItemDto.TryCreate(item, context))
             .OfType<InfoCardItemDto>()
             .ToArray();
-
-    private static InfoCardFieldDto? CreateInfoCardField(WorkflowDefinition definition, InfoCardField field,
-        ObjectContext context)
-    {
-        var value = field.GetValue(context);
-        ;
-        if (value is object[] values)
-            value = values.Length == 1 ? values[0] : values;
-        return value == null || value is string text && string.IsNullOrWhiteSpace(text) ||
-               value is Array { Length: 0 }
-            ? null
-            : new InfoCardFieldDto(field.DisplayTitle, value, field.GetHref(context), field.Icon);
-    }
 
     private static RelatedUserRolesDto CreateRelatedUser(WorkflowDefinition workflowDefinition,
         RelatedUser relatedUser, bool allowEditing,

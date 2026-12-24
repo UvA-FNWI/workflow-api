@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.WorkflowModel;
 
@@ -31,6 +32,9 @@ public class AssessmentConfiguration
     /// Determines whether grades between 5 and 6 are allowed
     /// </summary>
     public bool? GradeGap { get; set; }
+
+    public Lookup[] GetWarningLookups() => Parts.SelectMany(part => part.Warnings)
+        .SelectMany(warning => warning.Condition?.Properties ?? []).Distinct().ToArray();
 
     public AssessmentConfiguration Enrich(string? gradingBasis, bool? gradeGap)
     {
@@ -68,11 +72,6 @@ public class AssessmentPart : INamed
     public decimal Weight { get; set; }
 
     /// <summary>
-    /// Show a warning if the discrepancy between the scores is larger than or equal to this value
-    /// </summary>
-    public decimal MaximumDiscrepancy { get; set; }
-
-    /// <summary>
     /// Warnings to be shown if there are discrepancies in the grades
     /// </summary>
     public AssessmentWarning[] Warnings { get; set; } = [];
@@ -85,6 +84,16 @@ public class AssessmentPart : INamed
 
 public class AssessmentWarning
 {
+    /// <summary>
+    /// Optional name for reading this warning as a boolean at Assessment.&lt;part&gt;.Warnings.&lt;name&gt;.
+    /// </summary>
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// Optional condition that must also be met for this warning to be active.
+    /// </summary>
+    public Condition? Condition { get; set; }
+
     /// <summary>
     /// Show a warning if the discrepancy between the scores is larger than or equal to this value
     /// </summary>

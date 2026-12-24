@@ -14,7 +14,7 @@ internal static class ServiceResponseSelector
             throw new InvalidOperationException("Service response requires a result array.");
 
         var criteria = selection.Match.ToDictionary(pair => pair.Key,
-            pair => Template.Create(pair.Value).Apply(inputs));
+            pair => Template.Create(pair.Value).Execute(inputs));
         if (criteria.Count == 0 || criteria.Any(pair => string.IsNullOrWhiteSpace(pair.Value)))
             throw new InvalidOperationException("Service response selection requires nonempty match values.");
 

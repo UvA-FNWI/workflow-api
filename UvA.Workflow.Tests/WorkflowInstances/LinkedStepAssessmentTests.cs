@@ -49,6 +49,19 @@ public class LinkedStepAssessmentTests
         Assert.Equal(7.73m, setup.Calculate(context).FinalGradeUnrounded);
     }
 
+    [Fact]
+    public async Task FinalGrade_IncludesAnImportedZeroGrade()
+    {
+        var setup = new LinkedStepAssessmentSetup();
+        setup.Core.Source.Properties["Grade"] = 0d;
+
+        var context = await setup.Resolver.Resolve(setup.Core.Student, default);
+        var result = setup.Calculate(context);
+
+        Assert.Equal(0m, result.PartResults[0].Combined.WeightedAverage);
+        Assert.Equal(4f, context.Get("Assessment.FinalGrade"));
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("draft")]
@@ -212,6 +225,29 @@ public class LinkedStepAssessmentTests
         Assert.Equal(7.46m, Assert.Single(dto.Parts[0].SourceResults).WeightedAverage);
         Assert.Equal(7.46d, Assert.Single(dto.Parts[0].SourceResults[0].Answers).Value!.Value.GetDouble());
         Assert.Equal(8m, Assert.Single(dto.Parts[1].SourceResults).WeightedAverage);
+    }
+
+    [Fact]
+    public async Task Results_LocalizesEachAssessmentPartUsingItsOwnerWorkflow()
+    {
+        var setup = new LinkedStepAssessmentSetup();
+        var shared = setup.Core.Model.WorkflowDefinitions["Shared"];
+        var individual = setup.Core.Model.WorkflowDefinitions["Individual"];
+        shared.Languages = ["nl"];
+        individual.Languages = ["en"];
+        shared.Forms.Single(form => form.Name == "AssessForm").Title = new("Group review", "Groepsbeoordeling");
+        individual.Forms.Single(form => form.Name == "AssessForm").Title =
+            new("Individual review", "Individuele beoordeling");
+
+        var response = await setup.Controller.GetAssessmentResults(setup.Core.Student.Id, default);
+
+        var dto = Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        var sharedPart = Assert.Single(dto.Parts, part => part.Id == "SharedAssessment");
+        var individualPart = Assert.Single(dto.Parts, part => part.Id == "IndividualAssessment");
+        Assert.Equal("Gemiddelde", sharedPart.Combined!.Title.En);
+        Assert.Equal("Average", individualPart.Combined!.Title.Nl);
+        Assert.Equal("Groepsbeoordeling", sharedPart.Form!.Title.En);
+        Assert.Equal("Individual review", individualPart.Form!.Title.Nl);
     }
 
     [Fact]

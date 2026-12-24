@@ -111,7 +111,7 @@ public class DeadlineCondition : IConditionPart
 {
     public string ExpressionText { get; set; } = null!;
 
-    private Expression Expression => ExpressionParser.Parse(ExpressionText);
+    internal Expression Expression => ExpressionParser.Parse(ExpressionText);
 
     public DateTimeOffset? Evaluate(ObjectContext context)
         => Expression.Execute(context) switch
@@ -236,21 +236,23 @@ public class Value : IConditionPart
     /// </summary>
     public int? MinLength { get; set; }
 
-    public Lookup[] Dependants =>
-    [
-        .. PropertyExpression.Properties,
-        .. EqualExpression?.Properties ?? [],
-        .. LessThanExpression?.Properties ?? [],
-        .. LessThanOrEqualExpression?.Properties ?? [],
-        .. GreaterThanExpression?.Properties ?? [],
-        .. GreaterThanOrEqualExpression?.Properties ?? [],
-        .. InExpression?.Properties ?? []
-    ];
+    internal IEnumerable<(string Name, Expression Expression)> Expressions
+    {
+        get
+        {
+            yield return ("property", PropertyExpression);
+            if (EqualExpression is { } equal) yield return ("equal", equal);
+            if (LessThanExpression is { } less) yield return ("lessThan", less);
+            if (LessThanOrEqualExpression is { } lessOrEqual) yield return ("lessThanOrEqual", lessOrEqual);
+            if (GreaterThanExpression is { } greater) yield return ("greaterThan", greater);
+            if (GreaterThanOrEqualExpression is { } greaterOrEqual) yield return ("greaterThanOrEqual", greaterOrEqual);
+            if (InExpression is { } items) yield return ("in", items);
+        }
+    }
 
-    public IEnumerable<Lookup> Properties => CollectionTools.Merge(PropertyExpression.Properties,
-        EqualExpression?.Properties, LessThanExpression?.Properties, LessThanOrEqualExpression?.Properties,
-        GreaterThanExpression?.Properties,
-        GreaterThanOrEqualExpression?.Properties, InExpression?.Properties);
+    public Lookup[] Dependants => Properties.ToArray();
+
+    public IEnumerable<Lookup> Properties => Expressions.SelectMany(operand => operand.Expression.Properties);
 
     public bool IsMet(ObjectContext context)
     {
@@ -258,7 +260,13 @@ public class Value : IConditionPart
         if (EqualExpression != null && prop is string[] array)
             return array.Length == 1 && Equals(EqualExpression.Execute(context), array[0]);
         if (EqualExpression != null)
-            return Equals(EqualExpression.Execute(context), prop);
+        {
+            var expected = EqualExpression.Execute(context);
+            return prop is InstanceUser actualUser && expected is InstanceUser expectedUser
+                ? actualUser.Id == expectedUser.Id
+                : Equals(expected, prop);
+        }
+
         if (LessThanExpression != null)
             return Compare(prop, LessThanExpression.Execute(context)) < 0;
         if (LessThanOrEqualExpression != null)

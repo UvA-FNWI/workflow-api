@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.Infrastructure;
 using UvA.Workflow.Api.Screens.Dtos;
 using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using UvA.Workflow.WorkflowModel.Conditions;
@@ -25,6 +26,7 @@ public class ScreenDataService(
         if (screen == null)
             throw new ArgumentException($"Screen '{screenName}' not found for entity type '{workflowDefinition}'");
         var definition = modelService.WorkflowDefinitions[workflowDefinition];
+        var localization = new WorkflowLocalization(definition);
 
         var canCreateInstance = await rightsService.CanAny(workflowDefinition, RoleAction.CreateInstance);
 
@@ -41,12 +43,13 @@ public class ScreenDataService(
         if (screen.Grouping != null)
         {
             var groups = BuildGroups(definition, contexts, screen, columns, viewableSources);
-            return ScreenDataDto.Create(screen, definition, [], [], canBulkEdit, groups, canCreateInstance);
+            return localization.Apply(
+                ScreenDataDto.Create(screen, definition, [], [], canBulkEdit, groups, canCreateInstance));
         }
 
         var rows = ProcessRows(definition, contexts, screen, columns, viewableSources);
-        return ScreenDataDto.Create(screen, definition, columns, rows, canBulkEdit,
-            canCreateInstance: canCreateInstance);
+        return localization.Apply(ScreenDataDto.Create(screen, definition, columns, rows, canBulkEdit,
+            canCreateInstance: canCreateInstance));
     }
 
     private Screen? GetScreen(string screenName, string workflowDefinition)
@@ -126,7 +129,11 @@ public class ScreenDataService(
             var rowDefinition = definition.GroupChildScreens
                 ? modelService.WorkflowDefinitions[(string)context.Get("Type")!]
                 : definition;
+            var localization = new WorkflowLocalization(rowDefinition);
             var id = context.Id!;
+            var stoppedProgress = context.WorkflowStopped
+                ? localization.Apply(StepProgressResolver.ResolveProgress(rowDefinition, context.CurrentStep, context))
+                : null;
             var processedValues = new Dictionary<int, object?>();
 
             foreach (var columnDto in columns)
@@ -134,31 +141,35 @@ public class ScreenDataService(
                 var column = screen.Columns[columnDto.Id];
                 object? value = column.Type switch
                 {
-                    ColumnType.CurrentStep => StepProgressResolver.ResolveProgress(rowDefinition, context.CurrentStep,
-                        context, viewableSources: viewableSources),
+                    ColumnType.CurrentStep => stoppedProgress ?? localization.Apply(
+                        StepProgressResolver.ResolveProgress(rowDefinition,
+                            context.CurrentStep, context, viewableSources: viewableSources)),
                     ColumnType.RelatedUsers => GetRelatedUsersScreen(definition, context),
-                    ColumnType.WorkflowType => rowDefinition.DisplayTitle,
-                    _ => column.GetValue(context)
+                    ColumnType.WorkflowType => localization.Resolve(rowDefinition.DisplayTitle),
+                    _ => localization.ResolveValue(column.GetValue(context))
                 };
                 processedValues[columnDto.Id] = value;
             }
 
-            rows.Add(new ScreenRowDto(id, processedValues));
+            rows.Add(new ScreenRowDto(id, processedValues, stoppedProgress));
         }
 
         return rows.ToArray();
     }
 
-    public static ScreenRelatedUserDto[] GetRelatedUsersScreen(WorkflowDefinition definition, ObjectContext context) =>
-        GetDefaultRelatedUsers(definition)
+    public static ScreenRelatedUserDto[] GetRelatedUsersScreen(WorkflowDefinition definition, ObjectContext context)
+    {
+        var localization = new WorkflowLocalization(definition);
+        return GetDefaultRelatedUsers(definition)
             .SelectMany(relatedUser => GetUsersForRole(relatedUser, context))
             .GroupBy(user => user.UserName)
             .Select(group => new ScreenRelatedUserDto(
                 group.Key,
                 group.First().DisplayName,
-                group.SelectMany(user => user.Roles).ToArray(),
+                group.SelectMany(user => user.Roles).Select(role => localization.Resolve(role)).ToArray(),
                 group.First().Organisation))
             .ToArray();
+    }
 
     private static RelatedUser[] GetDefaultRelatedUsers(WorkflowDefinition definition) => definition.RelatedUserGroups
         .Where(group => group.Name == "default")
@@ -210,8 +221,8 @@ public class ScreenDataService(
         {
             var hasProgressColumn = screen.Columns.Any(column => column.Type == ColumnType.CurrentStep);
             var progressLookups = hasProgressColumn
-                ? definition.ProgressLookups.ToArray()
-                : [];
+                ? definition.ProgressLookups
+                : definition.StopWhen?.MessageLookups ?? [];
 
             var relatedUserLookups = screen.Columns.Any(c => c.Type == ColumnType.RelatedUsers)
                 ? GetDefaultRelatedUsers(definition).Select(u => (Lookup)new PropertyLookup(u.Property)).ToArray()

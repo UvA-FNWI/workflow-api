@@ -225,6 +225,30 @@ public class MailBuilderTests
         Assert.Equal("Openen", button.Label);
     }
 
+    [Theory]
+    [InlineData("en", "10/12/2026")]
+    [InlineData("nl-NL", "10-12-2026")]
+    public void Build_FormatDateUsesTemplateLanguage(string language, string expected)
+    {
+        var (builder, _, _) = CreateBuilder();
+        var instance = new WorkflowInstanceBuilder()
+            .With(workflowDefinition: "Project", currentStep: "Start")
+            .WithProperties(("Supervisor", _ => UserDoc("Supervisor", "supervisor@uva.nl", language)))
+            .Build();
+        var context = _modelService.CreateContext(instance);
+        context.Values["RestartDate"] = new DateTime(2026, 12, 10);
+        const string body = """{{ if(RestartDate, template("{{ formatDate(RestartDate, =dd/MM/yyyy) }}"), =) }}""";
+        var email = new Email
+        {
+            To = "Supervisor",
+            Body = new BilingualString(body, body)
+        };
+
+        var result = builder.Build(instance, email, _modelService, context);
+
+        Assert.Contains(expected, result.Body);
+    }
+
     [Fact]
     public void Build_WithPreferredLanguage_FallsBackToEnglishWhenTranslationIsEmpty()
     {

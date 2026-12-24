@@ -28,10 +28,21 @@ public partial class ModelParser
 
         if (!Cleared(target, d => d.Properties))
         {
-            var stepProperties = target.AllSteps.SelectMany(s => s.Properties).Select(s => s.Name).ToHashSet();
-            foreach (var property in source.Properties.Where(p =>
-                         !target.Properties.Contains(p.Name) && !stepProperties.Contains(p.Name)))
-                target.Properties.Add(property);
+            var stepProperties = target.AllSteps.SelectMany(s => s.Properties).ToLookup(p => p.Name);
+            foreach (var parent in source.Properties)
+            {
+                var child = target.Properties.GetOrDefault(parent.Name)
+                            ?? stepProperties[parent.Name].FirstOrDefault();
+                if (child == null)
+                {
+                    target.Properties.Add(parent);
+                    continue;
+                }
+
+                if (!child.Declared(p => p.Text)) child.Text = parent.Text;
+                if (!child.Declared(p => p.ShortText)) child.ShortText = parent.ShortText;
+                if (!child.Declared(p => p.Description)) child.Description = parent.Description;
+            }
         }
 
         foreach (var sourceStep in source.AllSteps)
@@ -382,7 +393,8 @@ public partial class ModelParser
                 Title = targetGroup?.Title ?? sourceGroup.Title,
                 Steps = targetGroup == null ? [] : [.. targetGroup.Steps],
                 Order = targetGroup?.Order ?? sourceGroup.Order,
-                Enabled = targetGroup?.Enabled ?? sourceGroup.Enabled
+                Enabled = targetGroup?.Enabled ?? sourceGroup.Enabled,
+                Condition = targetGroup?.Condition ?? sourceGroup.Condition
             });
         }
 
@@ -401,7 +413,8 @@ public partial class ModelParser
                 Title = targetGroup.Title,
                 Steps = [.. targetGroup.Steps],
                 Order = targetGroup.Order,
-                Enabled = targetGroup.Enabled
+                Enabled = targetGroup.Enabled,
+                Condition = targetGroup.Condition
             });
         }
 

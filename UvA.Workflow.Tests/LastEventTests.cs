@@ -26,7 +26,7 @@ public class LastEventTests
 
         Assert.Equal(latest.ToLocalTime(), context.Get("LastEvent"));
         Assert.Equal(latest.ToLocalTime().ToString(), new Template("{{ LastEvent }}").Apply(context));
-        Assert.Equal("07-09-2026", new Template("{{ dateLong(LastEvent) }}").Apply(context));
+        Assert.Equal("07/09/2026", new Template("{{ dateLong(LastEvent) }}").Apply(context));
 
         instance.Events.Remove("Start");
         Assert.Equal(latest.AddDays(-1).ToLocalTime(), _modelService.CreateContext(instance).Get("LastEvent"));

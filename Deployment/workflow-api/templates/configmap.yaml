@@ -29,6 +29,7 @@ data:
   EduId__InternalEmailDomains__{{ $i }}: "{{ $domain }}"
   {{- end }}
 
+  CanvasLti__Enabled: "{{ .Values.canvasLti.enabled }}"
   CanvasLti__ClientId: "{{ .Values.canvasLti.clientId }}"
   CanvasLti__AuthenticateUrl: "{{ .Values.canvasLti.authenticateUrl }}"
   CanvasLti__JwksUrl: "{{ .Values.canvasLti.jwksUrl }}"

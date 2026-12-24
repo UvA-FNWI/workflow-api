@@ -1,4 +1,5 @@
 using UvA.Workflow.Expressions;
+using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.WorkflowModel;
 
@@ -10,6 +11,7 @@ public class InfoCard : INamed
     /// <summary>Localized card title. Use plain text for Messages cards.</summary>
     public BilingualString? Title { get; set; }
 
+    [YamlIgnore]
     public BilingualTemplate? TitleTemplate =>
         Type == InfoCardType.Messages ? null : field ??= BilingualTemplate.Create(Title);
 
@@ -23,6 +25,8 @@ public class InfoCard : INamed
     public RelatedUserGroup[] Groups { get; set; } = [];
     public InfoCardItem[] Items { get; set; } = [];
     public BilingualString? Content { get; set; }
+    [YamlIgnore] public BilingualTemplate? ContentTemplate => field ??= BilingualTemplate.Create(Content);
+    public Condition? Condition { get; set; }
 
     public bool IsVisibleToRoles(IEnumerable<string> viewerRoles)
         => Enabled && Type != null &&
@@ -36,7 +40,8 @@ public class InfoCard : INamed
         .. Fields.SelectMany(configuredField => configuredField.Properties),
         .. Groups.SelectMany(group => group.Users).Select(user => (Lookup)new PropertyLookup(user.Property)),
         .. Items.SelectMany(item => item.UrlTemplate?.Properties ?? []),
-        .. TitleTemplate?.Properties ?? []
+        .. TitleTemplate?.Properties ?? [],
+        .. (Type == InfoCardType.Text ? ContentTemplate?.Properties ?? [] : [])
     ];
 }
 
