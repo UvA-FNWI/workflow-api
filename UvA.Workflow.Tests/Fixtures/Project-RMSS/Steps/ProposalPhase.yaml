@@ -32,7 +32,7 @@ progress:
   # Stays "waiting" while one approval is still outstanding.
   - event: Start
     header:
-      type: Neutral
+      type: Note
       label:
         en: Waiting for approval
         nl: Wacht op goedkeuring

@@ -303,7 +303,7 @@
     "StepHeaderPillType": {
       "type": "string",
       "enum": [
-        "Neutral",
+        "Note",
         "Info",
         "Attention",
         "Success",

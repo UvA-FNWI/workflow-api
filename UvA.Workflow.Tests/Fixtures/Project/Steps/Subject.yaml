@@ -20,7 +20,7 @@ events:
 progress:
   - event: Start
     header:
-      type: Neutral
+      type: Note
       label:
         en: Wait for approval before {{ coalesce(formatDate(addWeeks(StartEvent, 2), =dd/MM), =the deadline) }}
         nl: Wacht op goedkeuring voor {{ coalesce(formatDate(addWeeks(StartEvent, 2), =dd-MM), =the deadline) }}
