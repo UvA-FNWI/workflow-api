@@ -239,6 +239,17 @@
             }
           ]
         },
+        "collapsible": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Show a toggle above this text element and hide its content initially.",
+              "$ref": "#/definitions/CollapsibleLabels"
+            }
+          ]
+        },
         "question": {
           "type": [
             "null",
@@ -253,6 +264,37 @@
             },
             {
               "$ref": "#/definitions/Callout"
+            }
+          ]
+        }
+      }
+    },
+    "CollapsibleLabels": {
+      "title": "CollapsibleLabels",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expand",
+        "collapse"
+      ],
+      "properties": {
+        "expand": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "collapse": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/BilingualString"
             }
           ]
         }

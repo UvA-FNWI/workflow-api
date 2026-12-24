@@ -41,7 +41,8 @@ public record PageElementDto(
     PageElementKind Kind,
     QuestionDto? Question,
     CalloutDto? Callout,
-    BilingualString? Text)
+    BilingualString? Text,
+    CollapsibleLabels? Collapsible = null)
 {
     public static PageElementDto? Create(
         PageElement element,
@@ -62,7 +63,8 @@ public record PageElementDto(
                 ? new PageElementDto(PageElementKind.Callout, null, CalloutDto.Create(element.Callout, context), null)
                 : null;
 
-        return new PageElementDto(PageElementKind.Text, null, null, element.TextTemplate?.Apply(context));
+        return new PageElementDto(PageElementKind.Text, null, null, element.TextTemplate?.Apply(context),
+            element.Collapsible);
     }
 }
 

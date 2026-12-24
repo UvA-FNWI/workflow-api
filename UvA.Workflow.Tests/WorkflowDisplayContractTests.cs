@@ -132,6 +132,73 @@ public class WorkflowDisplayContractTests : ControllerTestsBase
         }
     }
 
+    [Fact]
+    public async Task TextCardKeepsElementOrderAndResolvesTemplatesAndToggleLabels()
+    {
+        var model = new ModelService(new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = """
+                                      name: Project
+                                      properties:
+                                        - name: Title
+                                          type: String
+                                      infoCards:
+                                        - name: Schedule
+                                          type: Text
+                                          title: Schedule
+                                          elements:
+                                            - text: Introduction
+                                            - text:
+                                                en: 'Schedule for **{{ Title }}**'
+                                                nl: 'Planning voor **{{ Title }}**'
+                                              collapsible:
+                                                expand:
+                                                  en: Show schedule
+                                                  nl: Toon planning
+                                                collapse: Hide
+                                      """
+        })));
+        var instance = new WorkflowInstanceBuilder().WithWorkflowDefinition("Project").WithCurrentStep("")
+            .WithProperties(("Title", property => property.Value("Thesis"))).Build();
+        var factory =
+            StepHeaderStatusTests.CreateWorkflowInstanceDtoFactory(model, new Mock<IWorkflowInstanceRepository>());
+
+        var card = Assert.Single((await factory.Create(instance, CancellationToken.None)).InfoCards);
+        Assert.Collection(card.Elements!,
+            intro =>
+            {
+                Assert.Equal("Introduction", intro.Text.En);
+                Assert.Null(intro.Collapsible);
+            },
+            schedule =>
+            {
+                Assert.Equal("Planning voor **Thesis**", schedule.Text.Nl);
+                Assert.Equal("Show schedule", schedule.Collapsible?.Expand.En);
+                Assert.Equal("Toon planning", schedule.Collapsible?.Expand.Nl);
+                Assert.Equal("Hide", schedule.Collapsible?.Collapse.Nl);
+            });
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("{ expand: Show }")]
+    public void CollapsibleTextRequiresALabelMappingWithBothLabels(string labels)
+    {
+        Assert.ThrowsAny<Exception>(() => new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = $"""
+                                       name: Project
+                                       infoCards:
+                                         - name: Schedule
+                                           type: Text
+                                           title: Schedule
+                                           elements:
+                                             - text: Details
+                                               collapsible: {labels}
+                                       """
+        })));
+    }
+
     private static void AssertAvailable(StepDto step, bool expected)
         => Assert.Equal(expected, JsonSerializer.SerializeToElement(step).GetProperty("IsAvailable").GetBoolean());
 }

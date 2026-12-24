@@ -1,3 +1,4 @@
+using UvA.Workflow.Api.Submissions.Dtos;
 using UvA.Workflow.Tools;
 
 namespace UvA.Workflow.Tests;
@@ -77,6 +78,58 @@ public class PageElementTests
         var element = Page(parser.WorkflowDefinitions["Base"], "Edit", "P").PageElements.Single();
         Assert.Null(element.QuestionDefinition);
         Assert.Equal("Hello", element.Text!.En);
+    }
+
+    [Fact]
+    public void CollapsibleText_PreservesBothLabelsInTheForm()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Base/Entity.yaml"] = "name: Base",
+            ["Base/Forms/Edit.yaml"] = """
+                                       name: Edit
+                                       pages:
+                                         - name: P
+                                           elements:
+                                             - text: Guidelines
+                                               collapsible:
+                                                 expand:
+                                                   en: Show
+                                                   nl: Toon
+                                                 collapse:
+                                                   en: Hide
+                                                   nl: Verberg
+                                       """
+        }));
+
+        var form = FormDto.Create(parser.WorkflowDefinitions["Base"].Forms.Get("Edit"), new ObjectContext([]));
+        var element = Assert.Single(form.Pages[0].Elements);
+        Assert.Equal("Guidelines", element.Text?.En);
+        Assert.Equal("Show", element.Collapsible?.Expand.En);
+        Assert.Equal("Verberg", element.Collapsible?.Collapse.Nl);
+    }
+
+    [Theory]
+    [InlineData("question: Foo", "Hide", "only supports 'collapsible'")]
+    [InlineData("text: Guidelines", "''", "requires both expand and collapse labels")]
+    public void Collapsible_RequiresTextAndBothLabels(string element, string collapse, string message)
+    {
+        var provider = new DictionaryProvider(new()
+        {
+            ["Base/Entity.yaml"] = "name: Base",
+            ["Base/Forms/Edit.yaml"] = $"""
+                                        name: Edit
+                                        pages:
+                                          - name: P
+                                            elements:
+                                              - {element}
+                                                collapsible:
+                                                  expand: Show
+                                                  collapse: {collapse}
+                                        """
+        });
+
+        Assert.Contains(message, Assert.Throws<Exception>(() => new ModelParser(provider)).Message);
     }
 
     [Fact]

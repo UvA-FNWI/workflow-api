@@ -385,6 +385,22 @@ public partial class ModelParser
             throw new Exception(
                 $"Form {formName} has a page element that mixes types ({string.Join(", ", setKinds)}). " +
                 "A page element must be exactly one of 'question', 'callout' or 'text'.");
+
+        if (element.Collapsible is { } labels)
+        {
+            if (IsBlank(element.Text))
+                throw new Exception($"Form {formName} only supports 'collapsible' on non-empty text elements.");
+            ValidateCollapsibleLabels(labels, $"Form {formName}");
+        }
+    }
+
+    private static bool IsBlank(BilingualString? text) =>
+        string.IsNullOrWhiteSpace(text?.En) && string.IsNullOrWhiteSpace(text?.Nl);
+
+    private static void ValidateCollapsibleLabels(CollapsibleLabels labels, string source)
+    {
+        if (IsBlank(labels.Expand) || IsBlank(labels.Collapse))
+            throw new Exception($"{source} requires both expand and collapse labels.");
     }
 
     private void PreProcess(Effect[] effects)
@@ -418,10 +434,18 @@ public partial class ModelParser
                     PreProcess(user, workflowDefinition);
                 break;
             case InfoCardType.Text:
-                if (card.Content == null ||
-                    (string.IsNullOrWhiteSpace(card.Content.En) && string.IsNullOrWhiteSpace(card.Content.Nl)))
+                if (card.Elements.Length == 0 && IsBlank(card.Content))
                     throw new Exception(
                         $"Info card '{card.Name}' in '{workflowDefinition.Name}' has type 'Text' but no content.");
+                foreach (var element in card.Elements)
+                {
+                    if (IsBlank(element.Text))
+                        throw new Exception(
+                            $"Info card '{card.Name}' in '{workflowDefinition.Name}' requires text for each element.");
+                    if (element.Collapsible is { } labels)
+                        ValidateCollapsibleLabels(labels, $"Info card '{card.Name}' in '{workflowDefinition.Name}'");
+                }
+
                 break;
             case InfoCardType.Links:
                 if (card.Items.Length == 0)

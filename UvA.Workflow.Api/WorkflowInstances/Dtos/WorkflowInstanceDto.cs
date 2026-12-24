@@ -230,6 +230,8 @@ public record InfoCardFieldDto(
     }
 }
 
+public record InfoCardTextElementDto(BilingualString Text, CollapsibleLabels? Collapsible);
+
 public record InfoCardDto(
     string Name,
     BilingualString? Title,
@@ -239,5 +241,6 @@ public record InfoCardDto(
     BilingualString? EmptyText = null,
     RelatedUserGroupDto[]? Groups = null,
     InfoCardItemDto[]? Items = null,
-    BilingualString? Content = null
+    BilingualString? Content = null,
+    InfoCardTextElementDto[]? Elements = null
 );

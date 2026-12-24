@@ -516,7 +516,12 @@ public class WorkflowInstanceDtoFactory(
         if (type == InfoCardType.Text)
         {
             return new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type,
-                Content: card.ContentTemplate?.Apply(context));
+                Content: card.ContentTemplate?.Apply(context),
+                Elements: card.Elements.Length == 0
+                    ? null
+                    : card.Elements.Select(element =>
+                            new InfoCardTextElementDto(element.TextTemplate.Apply(context), element.Collapsible))
+                        .ToArray());
         }
 
         return new InfoCardDto(card.Name, card.TitleTemplate!.Apply(context), type);

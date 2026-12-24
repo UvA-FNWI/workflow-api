@@ -254,6 +254,9 @@ public class PageElement
 
     [YamlIgnore] public BilingualTemplate? TextTemplate => field ??= BilingualTemplate.Create(Text);
 
+    /// <summary>Show a toggle above this text element and hide its content initially.</summary>
+    public CollapsibleLabels? Collapsible { get; set; }
+
     /// <summary>
     /// Name of the property definition
     /// </summary>

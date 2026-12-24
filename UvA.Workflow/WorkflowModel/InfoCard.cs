@@ -26,6 +26,10 @@ public class InfoCard : INamed
     public InfoCardItem[] Items { get; set; } = [];
     public BilingualString? Content { get; set; }
     [YamlIgnore] public BilingualTemplate? ContentTemplate => field ??= BilingualTemplate.Create(Content);
+
+    /// <summary>Ordered Markdown blocks for a text card.</summary>
+    public InfoCardTextElement[] Elements { get; set; } = [];
+
     public Condition? Condition { get; set; }
 
     public bool IsVisibleToRoles(IEnumerable<string> viewerRoles)
@@ -41,7 +45,8 @@ public class InfoCard : INamed
         .. Groups.SelectMany(group => group.Users).Select(user => (Lookup)new PropertyLookup(user.Property)),
         .. Items.SelectMany(item => item.UrlTemplate?.Properties ?? []),
         .. TitleTemplate?.Properties ?? [],
-        .. (Type == InfoCardType.Text ? ContentTemplate?.Properties ?? [] : [])
+        .. (Type == InfoCardType.Text ? ContentTemplate?.Properties ?? [] : []),
+        .. Elements.SelectMany(element => element.TextTemplate.Properties)
     ];
 }
 
@@ -53,6 +58,21 @@ public enum InfoCardType
     Text,
     Progress,
     Messages
+}
+
+public class InfoCardTextElement
+{
+    public BilingualString Text { get; set; } = null!;
+    [YamlIgnore] public BilingualTemplate TextTemplate => field ??= BilingualTemplate.Create(Text);
+
+    /// <summary>Show a toggle above this block and hide its text initially.</summary>
+    public CollapsibleLabels? Collapsible { get; set; }
+}
+
+public record CollapsibleLabels
+{
+    public BilingualString Expand { get; init; } = null!;
+    public BilingualString Collapse { get; init; } = null!;
 }
 
 public class InfoCardField : Field
