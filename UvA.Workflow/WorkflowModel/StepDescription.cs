@@ -3,7 +3,7 @@ using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.WorkflowModel;
 
-public class StepElement
+public class StepDescription
 {
     public BilingualString? Text { get; set; }
     [YamlIgnore] public BilingualTemplate? TextTemplate => field ??= BilingualTemplate.Create(Text);

@@ -30,7 +30,7 @@ public class WorkflowInstanceDtoFactory(
     {
         var workflowDefinition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
         var viewerRoles = await rightsService.GetViewerRoles(instance, ct);
-        var allowedElements = workflowDefinition.AllSteps.SelectMany(step => step.Elements)
+        var allowedDescriptions = workflowDefinition.AllSteps.SelectMany(step => step.Description)
             .Where(e => RoleVisibility.Matches(viewerRoles, e.Sources, e.ExcludedSources)).ToArray();
         var allowedCards = workflowDefinition.InfoCards
             .Where(card => card.IsVisibleToRoles(viewerRoles) &&
@@ -39,16 +39,16 @@ public class WorkflowInstanceDtoFactory(
         var context = await instanceService.CreateContext(instance,
             workflowDefinition.PermissionAndStepLookups
                 .Concat(workflowDefinition.Steps.SelectMany(step => step.Lookups))
-                .Concat(allowedElements.SelectMany(element => element.ConditionLookups))
+                .Concat(allowedDescriptions.SelectMany(element => element.ConditionLookups))
                 .Concat(allowedCards.SelectMany(card => card.Condition?.Properties ?? []))
                 .Concat(workflowDefinition.InstanceTitleTemplate?.Properties ?? [])
                 .Concat(workflowDefinition.Fields.SelectMany(field =>
                     field.Properties.Concat(field.Condition?.Properties ?? []))), ct);
         var visibleCards = allowedCards.Where(card => card.Condition.IsMet(context)).ToArray();
-        var visibleElements = allowedElements.Where(element => element.IsVisible(context)).ToHashSet();
+        var visibleDescriptions = allowedDescriptions.Where(element => element.IsVisible(context)).ToHashSet();
         await instanceService.Enrich(workflowDefinition, [context],
             visibleCards.SelectMany(card => card.Properties)
-                .Concat(visibleElements.SelectMany(element => element.ContentLookups)),
+                .Concat(visibleDescriptions.SelectMany(element => element.ContentLookups)),
             ct, replaceStep: false);
 
         ProgressInformationDto? stoppedProgress = null;
@@ -169,7 +169,7 @@ public class WorkflowInstanceDtoFactory(
         var steps = await Task.WhenAll(workflowDefinition.Steps
             .Where(s => s.IsVisible(context))
             .Select(s => CreateStepDto(s, instance, stepVersionDtos, context, activeSteps,
-                effectiveHistory.EventLogs, submissionDtos, actionSteps, visibleElements, ct)));
+                effectiveHistory.EventLogs, submissionDtos, actionSteps, visibleDescriptions, ct)));
 
         var editActions = permissions.Where(a => a.Type == RoleAction.Edit).ToArray();
         var canEditByProperty = rightsService.CanEditProperties(
@@ -249,7 +249,7 @@ public class WorkflowInstanceDtoFactory(
         IReadOnlyList<InstanceEventLogEntry> effectiveEventLogs,
         SubmissionDto[] visibleSubmissions,
         HashSet<string> actionSteps,
-        IReadOnlySet<StepElement> visibleElements,
+        IReadOnlySet<StepDescription> visibleDescriptions,
         CancellationToken ct)
     {
         var isActive = activeSteps.Contains(step.Name);
@@ -272,7 +272,7 @@ public class WorkflowInstanceDtoFactory(
             ? await Task.WhenAll(step.Children
                 .Where(s => s.IsVisible(context))
                 .Select(s => CreateStepDto(s, instance, stepVersionsMap, context, activeSteps,
-                    effectiveEventLogs, visibleSubmissions, actionSteps, visibleElements, ct)))
+                    effectiveEventLogs, visibleSubmissions, actionSteps, visibleDescriptions, ct)))
             : null;
         // Match the step where the UI displays the submission, which can differ from the action's step.
         // For older forms without an assigned step, keep using the step's submit actions.
@@ -352,8 +352,8 @@ public class WorkflowInstanceDtoFactory(
             displayedSubmissions,
             IsAvailable: isAvailable,
             IsActive: isActive,
-            Elements: isAvailable && step.Elements.Length > 0
-                ? step.Elements.Where(visibleElements.Contains).Select(element => element.Callout is { } callout
+            Description: isAvailable && step.Description.Length > 0
+                ? step.Description.Where(visibleDescriptions.Contains).Select(element => element.Callout is { } callout
                         ? new PageElementDto(PageElementKind.Callout, null, CalloutDto.Create(callout, context), null)
                         : new PageElementDto(PageElementKind.Text, null, null, element.TextTemplate?.Apply(context)))
                     .ToArray()
