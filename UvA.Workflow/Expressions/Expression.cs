@@ -120,6 +120,8 @@ public record Expression
                              && text == number.ToString(CultureInfo.InvariantCulture) => number,
             _ => null
         }),
+        ["capitalize"] = new Function<string, string?>(text =>
+            string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text[1..]),
         ["if"] = new Function<bool, object?, object?, object?>((b, t1, t2) => b ? t1 : t2),
         ["contains"] = new Function<IEnumerable<object>, object, bool>((a, o) => a?.Contains(o) == true),
         ["count"] = new Function<object, int>(value => value switch
