@@ -42,6 +42,12 @@ public record Expression
         foreach (var child in Children) child.Validate();
     }
 
+    // Function types always declare TOut last, so the parser can check the return type without calling the function.
+    internal Type? FunctionResultType =>
+        this is Call(Identifier(var name), _) && Functions.TryGetValue(name, out var function)
+            ? function.GetType().GetGenericArguments()[^1]
+            : null;
+
     public virtual object? Execute(ObjectContext context, CultureInfo? culture = null)
     {
         return this switch
@@ -87,12 +93,15 @@ public record Expression
         return function.Call(culture, convertedArguments);
     }
 
+    private static Function<DateTime?, int?, DateTime?> DateOffset(Func<DateTime, int, DateTime> apply) =>
+        new((date, offset) => date is DateTime d && offset is int i ? apply(d, i) : null);
+
     private static readonly Dictionary<string, Function> Functions = new()
     {
-        ["addDays"] = new Function<DateTime?, int, DateTime?>((d, i) => d?.AddDays(i)),
-        ["addMonths"] = new Function<DateTime?, int, DateTime?>((d, i) => d?.AddMonths(i)),
-        ["addWeeks"] = new Function<DateTime?, int, DateTime?>((d, i) => d?.AddDays(7 * i)),
-        ["addMinutes"] = new Function<DateTime?, int, DateTime?>((d, i) => d?.AddMinutes(i)),
+        ["addDays"] = DateOffset((d, i) => d.AddDays(i)),
+        ["addMonths"] = DateOffset((d, i) => d.AddMonths(i)),
+        ["addWeeks"] = DateOffset((d, i) => d.AddDays(7 * i)),
+        ["addMinutes"] = DateOffset((d, i) => d.AddMinutes(i)),
         ["daysUntil"] = new Function<DateTime?, DateTime?, int?>((from, to) =>
             from == null || to == null ? null : (int)Math.Ceiling((to.Value.Date - from.Value.Date).TotalDays)),
         ["formatDate"] = new Function<DateTime?, string, string?>((culture, date, format) =>

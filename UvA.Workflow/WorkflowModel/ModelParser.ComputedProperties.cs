@@ -15,8 +15,11 @@ public partial class ModelParser
         foreach (var property in definition.Properties.Where(property => property.IsComputed))
             Visit(property);
 
+        foreach (var date in definition.Properties.OfType<DatePropertyDefinition>())
+            ValidateDateBounds(date, knownSources);
+
         foreach (var property in definition.Properties)
-        foreach (var source in definition.GetSourceLookups(property.Conditions.SelectMany(c => c.Properties))
+        foreach (var source in definition.GetSourceLookups(property.Lookups)
                      .OfType<PropertyLookup>().SelectMany(lookup => lookup.Parts).Distinct())
         {
             var dependents = definition.Properties.GetOrDefault(source)?.DependentQuestions;
@@ -32,7 +35,7 @@ public partial class ModelParser
             {
                 if (string.IsNullOrWhiteSpace(property.Expression))
                     throw new Exception("Expression is empty");
-                property.ComputedExpression!.Validate();
+                ValidateExpression(property.ComputedExpression!, knownSources);
                 if (property is ReferencePropertyDefinition &&
                     (property.ComputedExpression is not Identifier(var name) ||
                      definition.Properties.GetOrDefault(name) is not ReferencePropertyDefinition referenceSource ||
@@ -40,12 +43,6 @@ public partial class ModelParser
                      referenceSource.IsArray != property.IsArray))
                     throw new Exception(
                         "Computed references must directly alias a reference property of the same type");
-                foreach (var source in property.ComputedExpression.Properties.OfType<PropertyLookup>())
-                {
-                    var root = source.Parts[0];
-                    if (!knownSources.Contains(root))
-                        throw new Exception($"Unknown source property '{root}'");
-                }
             }
             catch (Exception exception)
             {
@@ -59,6 +56,54 @@ public partial class ModelParser
             visiting.Remove(property.Name);
             visited.Add(property.Name);
             definition.ComputedProperties.Add(property);
+        }
+    }
+
+    private static void ValidateExpression(Expression expression, HashSet<string> knownSources)
+    {
+        expression.Validate();
+        foreach (var source in expression.Properties.OfType<PropertyLookup>())
+        {
+            var root = source.Parts[0];
+            if (!knownSources.Contains(root))
+                throw new ArgumentException($"Unknown source property '{root}'");
+        }
+    }
+
+    private static void ValidateDateBounds(DatePropertyDefinition property, HashSet<string> knownSources)
+    {
+        if (property.MinDate == null && property.MaxDate == null) return;
+        try
+        {
+            if (property.IsArray) throw new ArgumentException("Date bounds require a single date");
+            var bounds = property.Bounds;
+            var min = Validate(bounds.Minimum);
+            var max = Validate(bounds.Maximum);
+            if (min > max) throw new ArgumentException("minDate is later than maxDate");
+        }
+        catch (Exception exception)
+        {
+            throw new Exception(
+                $"Invalid date bounds for '{property.ParentType.Name}.{property.Name}': {exception.Message}",
+                exception);
+        }
+
+        DateOnly? Validate(Expression? expression)
+        {
+            if (expression == null) return null;
+            ValidateExpression(expression, knownSources);
+
+            if (expression is Text(var literal) && DateBounds.TryDate(literal, out var date)) return date;
+            if (expression is Identifier(var name) &&
+                property.ParentType.Properties.GetOrDefault(name) is { } source &&
+                (source.IsArray || source.DataType is not (DataType.Date or DataType.DateTime)))
+                throw new ArgumentException($"'{name}' must be a date");
+            if (expression.FunctionResultType is { } result && result != typeof(object) &&
+                result != typeof(DateTime?) && result != typeof(DateTime) && result != typeof(string))
+                throw new ArgumentException("Expected a function returning a date");
+            if (expression is not (Identifier or Call or Expressions.Index))
+                throw new ArgumentException("Expected YYYY-MM-DD or a date expression");
+            return null;
         }
     }
 
@@ -77,6 +122,9 @@ public partial class ModelParser
                     exception);
             }
         }
+
+        foreach (var date in definition.Properties.OfType<DatePropertyDefinition>())
+            definition.ValidateReadLookups(date.Bounds.Lookups);
 
         var permissionLookups = definition.PermissionAndStepLookups.ToArray();
         try

@@ -63,11 +63,11 @@ public class SubmissionService(
 
         // Validate field validation rules
         var invalid = questionsToValidate
-            .Where(q => HasAnswer(instance, form.PropertyName, q.Name) && !q.Validation.IsMet(objectContext))
-            .Select(q => new InvalidQuestion(
-                q.Name,
-                q.Validation!.Message ?? new BilingualString("Invalid value", "Ongeldige waarde")
-            ));
+            .Where(q => HasAnswer(instance, form.PropertyName, q.Name))
+            .Select(q => q.ValidateAnswer(objectContext, hasAnswer: true).Error is { } error
+                ? new InvalidQuestion(q.Name, error)
+                : null)
+            .OfType<InvalidQuestion>();
 
         var validationErrors = missing.Concat(invalid).ToArray();
 

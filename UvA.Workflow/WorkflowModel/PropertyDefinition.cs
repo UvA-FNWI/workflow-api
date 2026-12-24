@@ -32,6 +32,11 @@ public enum StringControl
     Phone
 }
 
+internal readonly record struct AnswerValidation(
+    BilingualString? Error,
+    DateOnly? MinDate = null,
+    DateOnly? MaxDate = null);
+
 /// <summary>
 /// Defines a workflow property and the settings shared by all property types.
 /// </summary>
@@ -115,10 +120,12 @@ public abstract class PropertyDefinition : INamed, IDeclaredKeys
     /// </summary>
     public Condition? Validation { get; set; }
 
-    public virtual BilingualString? GetValidationError(ObjectContext context)
-        => Validation.IsMet(context)
-            ? null
-            : Validation?.Message ?? new BilingualString("Invalid value", "Ongeldige waarde");
+    internal virtual AnswerValidation ValidateAnswer(ObjectContext context, bool hasAnswer)
+        => !hasAnswer || Validation.IsMet(context)
+            ? default
+            : new(Validation?.Message ?? new BilingualString("Invalid value", "Ongeldige waarde"));
+
+    internal virtual IEnumerable<Lookup> Lookups => Conditions.SelectMany(condition => condition.Properties);
 
     [YamlIgnore]
     public virtual IEnumerable<Condition> Conditions => new[] { Condition, Validation }.OfType<Condition>();
@@ -179,6 +186,23 @@ public class StringPropertyDefinition : PropertyDefinition
 public class DatePropertyDefinition : PropertyDefinition
 {
     public override DataType DataType => DataType.Date;
+
+    /// <summary>Earliest allowed day, inclusive. Use YYYY-MM-DD or a date expression such as StartDate.</summary>
+    public string? MinDate { get; set; }
+
+    /// <summary>Latest allowed day, inclusive. Use YYYY-MM-DD or a date expression such as addDays(StartDate, 30).</summary>
+    public string? MaxDate { get; set; }
+
+    internal DateBounds Bounds => DateBounds.Parse(MinDate, MaxDate);
+    internal override IEnumerable<Lookup> Lookups => base.Lookups.Concat(Bounds.Lookups);
+
+    internal override AnswerValidation ValidateAnswer(ObjectContext context, bool hasAnswer)
+    {
+        var validation = base.ValidateAnswer(context, hasAnswer);
+        if ((MinDate == null && MaxDate == null) || !Condition.IsMet(context)) return validation;
+
+        return Bounds.ValidateAnswer(context, Name, hasAnswer, validation.Error);
+    }
 }
 
 /// <summary>Date and time value.</summary>

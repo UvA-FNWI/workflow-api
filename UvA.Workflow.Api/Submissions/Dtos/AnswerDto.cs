@@ -27,6 +27,22 @@ public record AnswerDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public QuestionMessagesDto? Messages { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? MinDate { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? MaxDate { get; init; }
+
+    internal static AnswerDto FromAnswer(Answer answer, ArtifactReference[]? files = null,
+        AnswerChangeGroupDto[]? changes = null) =>
+        new(answer.Id, answer.QuestionName, answer.FormName, answer.WorkflowDefinition,
+            answer.IsVisible, answer.ValidationError, answer.Value, files,
+            VisibleChoices: answer.VisibleChoices, Changes: changes)
+        {
+            MinDate = answer.MinDate,
+            MaxDate = answer.MaxDate
+        };
 }
 
 public class AnswerDtoFactory(ArtifactTokenService artifactTokenService)
@@ -45,8 +61,6 @@ public class AnswerDtoFactory(ArtifactTokenService artifactTokenService)
                 .ToArray();
         }
 
-        return new AnswerDto(answer.Id, answer.QuestionName, answer.FormName, answer.WorkflowDefinition,
-            answer.IsVisible,
-            answer.ValidationError, answer.Value, files, answer.VisibleChoices, changes);
+        return AnswerDto.FromAnswer(answer, files, changes);
     }
 }
