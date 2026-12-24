@@ -20,9 +20,7 @@ public record FormPreviewDto(
         new WorkflowLocalization(preview.Form.WorkflowDefinition).Apply(new FormPreviewDto(
             preview.Form.Name,
             FormDto.Create(preview.Form, preview.Context),
-            preview.Answers.Select(answer => new AnswerDto(answer.Id, answer.QuestionName, answer.FormName,
-                answer.WorkflowDefinition, answer.IsVisible, answer.ValidationError, answer.Value,
-                VisibleChoices: answer.VisibleChoices)).ToArray(),
+            preview.Answers.Select(answer => AnswerDto.FromAnswer(answer)).ToArray(),
             preview.ReferenceChoices.ToDictionary(entry => entry.Key,
                 entry => entry.Value.Select(choice => new ChoiceDto(choice.Name, choice.Text ?? choice.Name,
                     choice.Description, choice.Value)).ToArray()),

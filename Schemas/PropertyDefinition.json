@@ -705,6 +705,20 @@
         "type"
       ],
       "properties": {
+        "minDate": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "description": "Earliest allowed day, inclusive. Use YYYY-MM-DD or a date expression such as StartDate."
+        },
+        "maxDate": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "description": "Latest allowed day, inclusive. Use YYYY-MM-DD or a date expression such as addDays(StartDate, 30)."
+        },
         "name": {
           "type": "string",
           "description": "Internal name of the propertyDefinition"

@@ -19,7 +19,7 @@ public partial class InstanceService
     public static IEnumerable<Lookup> GetFormLookups(Form form, IEnumerable<PropertyDefinition>? questions = null)
     {
         var lookups = form.ActualForm.Lookups.Concat((questions ?? form.ActualForm.PropertyDefinitions)
-            .SelectMany(question => question.Conditions).SelectMany(condition => condition.Properties));
+            .SelectMany(question => question.Lookups));
         return form.TargetForm != null ? lookups.SelectMany(ScopeLookup) : lookups;
 
         IEnumerable<Lookup> ScopeLookup(Lookup lookup) => lookup switch
