@@ -95,6 +95,7 @@ public record StepDto(
     bool HasSubmission,
     StepHierarchyMode HierarchyMode = StepHierarchyMode.Sequential,
     StepChildrenLayout ChildrenLayout = StepChildrenLayout.Combined,
+    bool SingleProgressMarker = false,
     StepVersionsDto? Versions = null,
     UndoCandidateDto? UndoCandidate = null,
     List<SubmissionDto>? Submissions = null,

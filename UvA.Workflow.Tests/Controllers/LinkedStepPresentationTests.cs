@@ -28,6 +28,7 @@ public class LinkedStepPresentationTests
         string hierarchyMode, bool explicitFormStep)
     {
         var files = GroupedSubmissionFiles(hierarchyMode);
+        files["Shared/Steps/Upload.yaml"] += "\nsingleProgressMarker: true";
         if (!explicitFormStep)
             files["Shared/Forms/Uploaded.yaml"] = files["Shared/Forms/Uploaded.yaml"]
                 .Replace("step: UploadDocument\n", "");
@@ -46,6 +47,7 @@ public class LinkedStepPresentationTests
         var source = await api.Factory.Create(api.Core.Source, default);
         var parent = source.Steps.Single(step => step.Id == "Upload");
         Assert.Equal(StepChildrenLayout.CollapsibleRows, parent.ChildrenLayout);
+        Assert.True(parent.SingleProgressMarker);
         Assert.Equal(["UploadDocument", "ReviewDocument"], parent.Children!.Select(child => child.Id));
         Assert.Equal(["UploadDocument"], Assert.Single(source.Actions).Steps);
         Assert.True(await api.Rights.Can(api.Core.Source, RoleAction.Submit, "Uploaded"));

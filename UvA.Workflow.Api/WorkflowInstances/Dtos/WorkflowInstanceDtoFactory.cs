@@ -347,6 +347,7 @@ public class WorkflowInstanceDtoFactory(
             hasSubmission,
             step.HierarchyMode,
             step.ChildrenLayout,
+            step.SingleProgressMarker,
             versionDtos,
             undoCandidate,
             displayedSubmissions,

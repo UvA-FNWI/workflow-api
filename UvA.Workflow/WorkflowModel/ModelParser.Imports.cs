@@ -13,7 +13,7 @@ public partial class ModelParser
                 step.Title != null || step.Ends != null || step.Condition != null || step.Deadline != null ||
                 step.Icon != null || step.ResultsType != StepResultsType.Normal || step.Before != null ||
                 step.HierarchyMode != StepHierarchyMode.Sequential ||
-                step.ChildrenLayout != StepChildrenLayout.Combined ||
+                step.ChildrenLayout != StepChildrenLayout.Combined || step.SingleProgressMarker ||
                 step.Children.Length != 0 || step.Actions.Count != 0 || step.Properties.Count != 0 ||
                 step.Events.Count != 0 || step.Progress.Count != 0 || step.Elements.Length != 0)
                 throw new Exception($"{prefix} must be an ordinary top-level step with only name and import.");

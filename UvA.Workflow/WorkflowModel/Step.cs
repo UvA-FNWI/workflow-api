@@ -237,6 +237,9 @@ public class Step : INamed, IDeclaredKeys, ITemplateConsumer
     /// <summary>Controls how child steps appear in the parent card. Defaults to Combined.</summary>
     public StepChildrenLayout ChildrenLayout { get; set; }
 
+    /// <summary>Show one parent marker in the progress bar instead of separate markers for sequential children.</summary>
+    public bool SingleProgressMarker { get; set; }
+
     /// <summary>
     /// Child steps of this step
     /// </summary>

@@ -112,6 +112,7 @@ public class LinkedStepConfigurationTests
     [InlineData("icon:\n  type: users-line")]
     [InlineData("resultsType: AssessmentFinalOverview")]
     [InlineData("childrenLayout: CollapsibleRows")]
+    [InlineData("singleProgressMarker: true")]
     public void Import_CannotAcquireLocalBehaviorThroughInheritance(string behavior)
     {
         var files = Files();
