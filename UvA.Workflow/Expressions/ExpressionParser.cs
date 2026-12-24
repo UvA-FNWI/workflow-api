@@ -6,50 +6,59 @@ namespace UvA.Workflow.Expressions;
 
 public class ExpressionParser
 {
-    Expression Parse(Queue<string> tokens)
+    private static Expression Parse(Queue<string> tokens)
     {
-        var current = ParseSingle(tokens.Dequeue());
-        while (tokens.Any())
+        var current = ParseSingle(tokens);
+        while (tokens.TryPeek(out var next) && next is not ("," or ")" or "]"))
         {
-            if (tokens.Peek() is ")" or "]")
-                return current;
-            var next = tokens.Dequeue();
+            tokens.Dequeue();
             current = next switch
             {
-                "(" when current is Identifier("template") => new Template(ParseTemplate(tokens)),
+                "(" when current is Identifier("template") =>
+                    new Template(ReadValue(tokens).Trim('"').Replace("\\n", "\n")),
                 "(" => new Call(current, ParseArguments(tokens)),
-                "[" => new Index(current, ParseArguments(tokens).First()),
-                "==" => new Operator(OperatorType.Equal, current, ParseSingle(tokens.Dequeue())),
-                "<=" => new Operator(OperatorType.LessThanOrEqual, current, ParseSingle(tokens.Dequeue())),
-                ">=" => new Operator(OperatorType.GreaterThanOrEqual, current, ParseSingle(tokens.Dequeue())),
-                "," => current,
-                _ => throw new Exception("Unexpected token")
+                "[" => new Index(current, Parse(tokens)),
+                "==" => new Operator(OperatorType.Equal, current, ParseSingle(tokens)),
+                "<=" => new Operator(OperatorType.LessThanOrEqual, current, ParseSingle(tokens)),
+                ">=" => new Operator(OperatorType.GreaterThanOrEqual, current, ParseSingle(tokens)),
+                _ => throw new ArgumentException($"Unexpected token '{next}'")
             };
-            if (next == ",")
-                return current;
+            if (next == "(") Expect(tokens, ")");
+            if (next == "[") Expect(tokens, "]");
         }
 
         return current;
     }
 
-    string ParseTemplate(Queue<string> tokens)
+    private static string ReadValue(Queue<string> tokens)
     {
-        var content = tokens.Dequeue().TrimStart('"').TrimEnd('"').Replace("\\n", "\n");
-        tokens.Dequeue();
-        return content;
+        if (!tokens.TryDequeue(out var token) || token is "," or "(" or ")" or "[" or "]")
+            throw new ArgumentException("Expected a value");
+        return token;
     }
 
-    private Expression[] ParseArguments(Queue<string> tokens)
+    private static void Expect(Queue<string> tokens, string expected)
     {
-        var args = new List<Expression>();
-        while (tokens.Peek() != ")" && tokens.Peek() != "]")
+        if (!tokens.TryDequeue(out var token) || token != expected)
+            throw new ArgumentException($"Expected '{expected}'");
+    }
+
+    private static Expression[] ParseArguments(Queue<string> tokens)
+    {
+        if (tokens.TryPeek(out var next) && next == ")") return [];
+        var args = new List<Expression> { Parse(tokens) };
+        while (tokens.TryPeek(out next) && next == ",")
+        {
+            tokens.Dequeue();
             args.Add(Parse(tokens));
-        tokens.Dequeue();
+        }
+
         return args.ToArray();
     }
 
-    private Expression ParseSingle(string token)
+    private static Expression ParseSingle(Queue<string> tokens)
     {
+        var token = ReadValue(tokens);
         if (token.StartsWith("="))
             return new Text(token.Substring(1));
         if (bool.TryParse(token, out var b))
@@ -61,7 +70,7 @@ public class ExpressionParser
         return new Identifier(token);
     }
 
-    private List<string> Tokenize(string exp)
+    private static List<string> Tokenize(string exp)
     {
         var chars = new List<char> { ',', '(', ')', '[', ']' };
         var operatorChars = new List<char> { '<', '>', '=' };
@@ -85,8 +94,8 @@ public class ExpressionParser
             var isOperator = i + 1 < exp.Length && operatorChars.Contains(exp[i]) && operatorChars.Contains(exp[i + 1]);
             if (chars.Contains(exp[i]) || isOperator)
             {
-                if (i - start > 0)
-                    tokens.Add(exp.Substring(start, i - start).Trim());
+                if (i > start && exp[start..i].Trim() is { Length: > 0 } token)
+                    tokens.Add(token);
                 var length = isOperator ? 2 : 1;
                 tokens.Add(exp[i..(i + length)]);
                 start = i + length;
@@ -113,9 +122,8 @@ public class ExpressionParser
         exp = exp.Trim();
         return Cache.GetOrAdd(exp, s =>
         {
-            var parser = new ExpressionParser();
-            var tokens = new Queue<string>(parser.Tokenize(s));
-            var expression = parser.Parse(tokens);
+            var tokens = new Queue<string>(Tokenize(s));
+            var expression = Parse(tokens);
             if (tokens.Count > 0)
                 throw new ArgumentException($"Unexpected token '{tokens.Peek()}'");
             return expression;

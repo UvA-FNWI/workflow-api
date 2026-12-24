@@ -160,6 +160,28 @@ public class ActionsControllerTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task BrokenMailTemplate_ShowsAnErrorWithoutSubmittingTheMarkerAsMail()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Coordinator"], "ApprovalCoordinator");
+        const string actionName = "CoordinatorApproved";
+        var action = (await _instanceService.GetAllowedActions(instance, _ct))
+            .Single(candidate => candidate.Action.Name == actionName).Action;
+        var email = new Email { To = "student@example.test", Body = "Start: {{ formatDate(StartDate) }}" };
+        action.OnAction = [new Effect { SendMail = email }];
+
+        var preview = ActionDto.Create((await _instanceService.GetAllowedActions(instance, _ct))
+            .Single(candidate => candidate.Action.Name == actionName));
+        var input = new ExecuteActionInputDto(preview.Type, instance.Id, preview.Name, new JobInput(preview.Mail));
+        var result = await controller.ExecuteAction(input, _ct);
+
+        var payload = Assert.IsType<ExecuteActionPayloadDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Empty(_mailServiceMock.Invocations);
+        Assert.Null(preview.Mail);
+        Assert.Contains("[TEMPLATE ERROR]", preview.Title.En);
+        Assert.NotNull(payload.Result.Error);
+    }
+
+    [Fact]
     public async Task Actions_ExecuteAction_LocalizesRenderedToast()
     {
         var (controller, instance) = BuildControllerWithRoles(["Coordinator"], "ApprovalCoordinator");

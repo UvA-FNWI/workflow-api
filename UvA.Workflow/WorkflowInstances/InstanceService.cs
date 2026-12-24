@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Serilog;
+using UvA.Workflow.Expressions;
 using UvA.Workflow.Notifications;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.WorkflowModel;
@@ -230,7 +232,8 @@ public partial class InstanceService(
         Form? Form = null,
         MailMessage? Mail = null,
         WorkflowDefinition? WorkflowDefinition = null,
-        string[]? DisplaySteps = null);
+        string[]? DisplaySteps = null,
+        BilingualString? DisplayLabel = null);
 
     public async Task<ICollection<AllowedAction>> GetAllowedActions(WorkflowInstance instance, CancellationToken ct,
         ObjectContext? context = null)
@@ -278,10 +281,21 @@ public partial class InstanceService(
                 t.SendMail != null && t.Condition.IsMet(context))?.SendMail;
 
             MailMessage? mail = null;
+            BilingualString? displayLabel = null;
             if (sendMail is not null)
-                mail = await BuildMail(instance, sendMail, ct);
+            {
+                try
+                {
+                    mail = await BuildMail(instance, sendMail, ct);
+                }
+                catch (TemplateException ex)
+                {
+                    Log.Warning(ex, "Failed to preview mail for action {Action}", a.Name);
+                    displayLabel = (a.Label ?? a.Name!).WithFallback() + (BilingualString)$" {Template.ErrorText}";
+                }
+            }
 
-            actions.Add(new AllowedAction(a, Mail: mail, DisplaySteps: GetDisplaySteps(a)));
+            actions.Add(new AllowedAction(a, Mail: mail, DisplaySteps: GetDisplaySteps(a), DisplayLabel: displayLabel));
         }
 
         return actions
