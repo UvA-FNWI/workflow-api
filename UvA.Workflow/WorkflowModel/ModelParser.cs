@@ -404,6 +404,7 @@ public partial class ModelParser
         if (card.Type == null || (card.Type != InfoCardType.Messages && card.Title == null))
             throw new Exception($"Info card '{card.Name}' in '{workflowDefinition.Name}' requires type and title.");
 
+        PreProcess(card.Condition);
         switch (card.Type)
         {
             case InfoCardType.User:
@@ -865,6 +866,7 @@ public partial class ModelParser
                                               $"Invalid data type {workflow.Type} for property {workflow.Name}");
 
         PreProcess(propertyDefinition.Condition);
+        PreProcess(propertyDefinition.Validation);
         PreProcess(propertyDefinition.OnSave);
 
         if (propertyDefinition.LinkedTo != null &&

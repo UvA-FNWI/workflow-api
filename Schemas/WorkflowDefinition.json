@@ -388,7 +388,8 @@
       "enum": [
         "Primary",
         "Secondary",
-        "Destructive"
+        "Destructive",
+        "SecondaryDestructive"
       ]
     },
     "RoleAction": {
@@ -1065,6 +1066,19 @@
             },
             {
               "$ref": "#/definitions/BilingualString"
+            }
+          ]
+        },
+        "condition": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "Condition.json"
             }
           ]
         }
