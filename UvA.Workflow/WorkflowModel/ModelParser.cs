@@ -285,6 +285,7 @@ public partial class ModelParser
                 throw new InvalidOperationException(
                     $"{role.Name}: {act.Type} is an unconditional global grant and cannot have conditions or scope");
 
+            PreProcess(act.Condition);
             PreProcess(act.OnAction);
 
             if (act.Form is not (null or Action.All) && act.WorkflowDefinition != null &&
