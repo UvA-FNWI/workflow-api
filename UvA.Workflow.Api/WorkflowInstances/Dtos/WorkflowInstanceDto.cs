@@ -103,7 +103,7 @@ public record StepDto(
     bool IsActive = false,
     ImportedStepSourceDto? ImportedFrom = null,
     StepImportStatus? ImportStatus = null,
-    PageElementDto[]? Elements = null);
+    PageElementDto[]? Description = null);
 
 public record ActionDto(
     ActionType Type,

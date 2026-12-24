@@ -617,10 +617,11 @@ public partial class ModelParser
         PreProcess(step.Condition);
         PreProcess(step.Ends);
 
-        foreach (var element in step.Elements)
+        foreach (var element in step.Description)
         {
             if ((element.Text == null) == (element.Callout == null))
-                throw new Exception($"Step '{step.Name}' elements must contain exactly one of 'text' or 'callout'.");
+                throw new Exception(
+                    $"Each description item in step '{step.Name}' must contain exactly one of 'text' or 'callout'.");
             PreProcess(element.Condition);
             PreProcess(element.Callout?.Condition);
         }

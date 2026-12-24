@@ -119,7 +119,7 @@ internal sealed class WorkflowLocalization(WorkflowDefinition workflowDefinition
     {
         Title = Resolve(step.Title),
         Children = step.Children?.Select(Apply).ToArray(),
-        Elements = step.Elements?.Select(Apply).ToArray(),
+        Description = step.Description?.Select(Apply).ToArray(),
         HeaderStatus = step.HeaderStatus is { } header ? header with { Label = Resolve(header.Label) } : null,
         Deadline = step.Deadline is { } deadline ? deadline with { Message = Resolve(deadline.Message) } : null,
         UndoCandidate = step.UndoCandidate is { } undo

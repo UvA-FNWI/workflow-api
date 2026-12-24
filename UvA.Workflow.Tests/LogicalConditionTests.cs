@@ -74,14 +74,14 @@ public class LogicalConditionTests
     }
 
     [Fact]
-    public void ModelParser_ResolvesConditionsOnStepElementsAndCallouts()
+    public void ModelParser_ResolvesConditionsOnStepDescriptionsAndCallouts()
     {
         var parser = new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
             ["Project/Conditions/Submitted.yaml"] = "event: Submit",
             ["Project/Steps/Review.yaml"] = """
-                                            elements:
+                                            description:
                                               - text: Hello
                                                 condition: Submitted
                                               - callout:
@@ -89,21 +89,21 @@ public class LogicalConditionTests
                                                   condition: Submitted
                                             """
         }));
-        var elements = parser.WorkflowDefinitions["Project"].Steps.Single().Elements;
-        Assert.Equal("Submit", elements[0].Condition!.NamedCondition!.Event!.Id);
-        Assert.Equal("Submit", elements[1].Callout!.Condition!.NamedCondition!.Event!.Id);
+        var description = parser.WorkflowDefinitions["Project"].Steps.Single().Description;
+        Assert.Equal("Submit", description[0].Condition!.NamedCondition!.Event!.Id);
+        Assert.Equal("Submit", description[1].Callout!.Condition!.NamedCondition!.Event!.Id);
     }
 
     [Theory]
     [InlineData("[{text: Hello, callout: {text: Warning}}]", "exactly one")]
     [InlineData("[{}]", "exactly one")]
     [InlineData("[{question: Result}]", "question")]
-    public void ModelParser_RejectsInvalidStepElements(string elements, string message)
+    public void ModelParser_RejectsInvalidStepDescriptions(string description, string message)
     {
         var error = Assert.ThrowsAny<Exception>(() => new ModelParser(new DictionaryProvider(new()
         {
             ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
-            ["Project/Steps/Review.yaml"] = $"elements: {elements}"
+            ["Project/Steps/Review.yaml"] = $"description: {description}"
         })));
         Assert.Contains(message, error.ToString());
     }

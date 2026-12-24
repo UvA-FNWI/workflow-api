@@ -43,11 +43,11 @@
         "$ref": "#/definitions/ProgressInformation"
       }
     },
-    "elements": {
+    "description": {
       "type": "array",
       "description": "Ordered text and callouts in the expanded step.",
       "items": {
-        "$ref": "#/definitions/StepElement"
+        "$ref": "#/definitions/StepDescription"
       }
     },
     "resultsType": {
@@ -321,8 +321,8 @@
         "Error"
       ]
     },
-    "StepElement": {
-      "title": "StepElement",
+    "StepDescription": {
+      "title": "StepDescription",
       "type": "object",
       "additionalProperties": false,
       "properties": {
