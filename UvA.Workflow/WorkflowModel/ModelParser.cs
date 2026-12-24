@@ -587,6 +587,14 @@ public partial class ModelParser
         PreProcess(step.Condition);
         PreProcess(step.Ends);
 
+        foreach (var element in step.Elements)
+        {
+            if ((element.Text == null) == (element.Callout == null))
+                throw new Exception($"Step '{step.Name}' elements must contain exactly one of 'text' or 'callout'.");
+            PreProcess(element.Condition);
+            PreProcess(element.Callout?.Condition);
+        }
+
         if (step.Progress.Count(progress => progress.EffectiveCondition == null) > 1)
             throw new Exception($"Step {step.Name} has more than one fallback progress entry");
 

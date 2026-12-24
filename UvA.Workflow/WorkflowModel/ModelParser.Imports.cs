@@ -15,7 +15,7 @@ public partial class ModelParser
                 step.HierarchyMode != StepHierarchyMode.Sequential ||
                 step.ChildrenLayout != StepChildrenLayout.Combined ||
                 step.Children.Length != 0 || step.Actions.Count != 0 || step.Properties.Count != 0 ||
-                step.Events.Count != 0 || step.Progress.Count != 0)
+                step.Events.Count != 0 || step.Progress.Count != 0 || step.Elements.Length != 0)
                 throw new Exception($"{prefix} must be an ordinary top-level step with only name and import.");
 
             if (string.IsNullOrWhiteSpace(import.Reference) ||

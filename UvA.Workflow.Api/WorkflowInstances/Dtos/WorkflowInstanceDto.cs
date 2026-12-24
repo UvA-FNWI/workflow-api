@@ -101,7 +101,8 @@ public record StepDto(
     bool IsAvailable = false,
     bool IsActive = false,
     ImportedStepSourceDto? ImportedFrom = null,
-    StepImportStatus? ImportStatus = null);
+    StepImportStatus? ImportStatus = null,
+    PageElementDto[]? Elements = null);
 
 public record ActionDto(
     ActionType Type,

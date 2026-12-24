@@ -140,4 +140,39 @@ public class LogicalConditionTests
         Assert.Contains("Project/Steps/Review.yaml", exception.Message);
         Assert.Contains("logical", exception.Message);
     }
+
+    [Fact]
+    public void ModelParser_ResolvesConditionsOnStepElementsAndCallouts()
+    {
+        var parser = new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
+            ["Project/Conditions/Submitted.yaml"] = "event: Submit",
+            ["Project/Steps/Review.yaml"] = """
+                                            elements:
+                                              - text: Hello
+                                                condition: Submitted
+                                              - callout:
+                                                  text: Read first
+                                                  condition: Submitted
+                                            """
+        }));
+        var elements = parser.WorkflowDefinitions["Project"].Steps.Single().Elements;
+        Assert.Equal("Submit", elements[0].Condition!.NamedCondition!.Event!.Id);
+        Assert.Equal("Submit", elements[1].Callout!.Condition!.NamedCondition!.Event!.Id);
+    }
+
+    [Theory]
+    [InlineData("[{text: Hello, callout: {text: Warning}}]", "exactly one")]
+    [InlineData("[{}]", "exactly one")]
+    [InlineData("[{question: Result}]", "question")]
+    public void ModelParser_RejectsInvalidStepElements(string elements, string message)
+    {
+        var error = Assert.ThrowsAny<Exception>(() => new ModelParser(new DictionaryProvider(new()
+        {
+            ["Project/Entity.yaml"] = "name: Project\nsteps: [Review]",
+            ["Project/Steps/Review.yaml"] = $"elements: {elements}"
+        })));
+        Assert.Contains(message, error.ToString());
+    }
 }

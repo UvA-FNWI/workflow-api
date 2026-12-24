@@ -29,9 +29,7 @@ public class InfoCard : INamed
     public Condition? Condition { get; set; }
 
     public bool IsVisibleToRoles(IEnumerable<string> viewerRoles)
-        => Enabled && Type != null &&
-           (Sources is not { Length: > 0 } || Sources.Intersect(viewerRoles).Any()) &&
-           (ExcludedSources is not { Length: > 0 } || !ExcludedSources.Intersect(viewerRoles).Any());
+        => Enabled && Type != null && RoleVisibility.Matches(viewerRoles, Sources, ExcludedSources);
 
     [YamlIgnore]
     public IEnumerable<Lookup> Properties =>
@@ -43,6 +41,13 @@ public class InfoCard : INamed
         .. TitleTemplate?.Properties ?? [],
         .. (Type == InfoCardType.Text ? ContentTemplate?.Properties ?? [] : [])
     ];
+}
+
+public static class RoleVisibility
+{
+    public static bool Matches(IEnumerable<string> viewerRoles, string[]? sources, string[]? excludedSources)
+        => (sources is not { Length: > 0 } || sources.Intersect(viewerRoles).Any()) &&
+           (excludedSources is not { Length: > 0 } || !excludedSources.Intersect(viewerRoles).Any());
 }
 
 public enum InfoCardType
