@@ -405,6 +405,9 @@
       "enum": [
         "Red",
         "Green",
+        "Grey",
+        "Blue",
+        "Orange",
         "None"
       ]
     }

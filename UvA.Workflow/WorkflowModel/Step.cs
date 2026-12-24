@@ -48,6 +48,7 @@ public enum StepMode
 
 public enum StepHeaderPillType
 {
+    Neutral,
     Info,
     Attention,
     Success,
@@ -58,6 +59,9 @@ public enum StatusColor
 {
     Red,
     Green,
+    Grey,
+    Blue,
+    Orange,
     None
 }
 
@@ -88,7 +92,7 @@ public class ProgressInformation : ConditionalOption
 
 public class ProgressHeader
 {
-    public StepHeaderPillType Type { get; init; }
+    public StepHeaderPillType Type { get; init; } = StepHeaderPillType.Neutral;
 
     /// <summary>
     /// Optional pill label. Defaults to the progress text of the enclosing entry.

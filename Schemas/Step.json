@@ -270,6 +270,9 @@
       "enum": [
         "Red",
         "Green",
+        "Grey",
+        "Blue",
+        "Orange",
         "None"
       ]
     },
@@ -300,6 +303,7 @@
     "StepHeaderPillType": {
       "type": "string",
       "enum": [
+        "Neutral",
         "Info",
         "Attention",
         "Success",
