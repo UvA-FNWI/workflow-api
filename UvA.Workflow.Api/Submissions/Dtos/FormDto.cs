@@ -14,14 +14,16 @@ public record FormDto(
     FormConfirmationDto? Confirmation = null)
 {
     public static FormDto Create(Form form, ObjectContext context, string? instanceId = null,
-        WorkflowAction[]? messageActions = null)
+        WorkflowAction[]? messageActions = null, bool preview = false)
     {
         context = form.GetContext(context);
         var allPages = form.ActualForm.Pages.ToArray();
         var currentFormPages = form.GetCurrentPages().ToArray();
-        var activePages = currentFormPages.Where(p => p.Condition.IsMet(context)).ToArray();
+        var activePages =
+            preview ? currentFormPages : currentFormPages.Where(p => p.Condition.IsMet(context)).ToArray();
+        var weightedPages = preview ? allPages : allPages.Where(page => page.Condition.IsMet(context));
         var pageWeights =
-            AssessmentHelpers.GetPageWeights(allPages.Where(page => page.Condition.IsMet(context)), context);
+            AssessmentHelpers.GetPageWeights(weightedPages, context, includeConditionalQuestions: preview);
         var totalWeight = pageWeights.Values.Sum() ?? 0;
 
         PageDto CreatePage(Page page, int index)
@@ -41,7 +43,7 @@ public record FormDto(
                 var path = form.PropertyName == null ? property.Name : $"{form.PropertyName}.{property.Name}";
                 return WithMessages(question, form.WorkflowDefinition, instanceId, path, messageActions);
             });
-            var elements = page.PageElements.Select(e => PageElementDto.Create(e, questions, context))
+            var elements = page.PageElements.Select(e => PageElementDto.Create(e, questions, context, preview))
                 .OfType<PageElementDto>();
             var percentage = basis.PercentageOf(weight);
             return PageDto.Create(index, page, elements, isInCurrentForm, true,
@@ -56,7 +58,7 @@ public record FormDto(
             allPages.Select(CreatePage).ToArray(),
             actual.Layout,
             form.Step,
-            FormConfirmationDto.Create(actual.Confirmation, context)
+            preview ? null : FormConfirmationDto.Create(actual.Confirmation, context)
         );
     }
 

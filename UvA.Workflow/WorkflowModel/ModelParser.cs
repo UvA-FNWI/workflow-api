@@ -56,6 +56,7 @@ public partial class ModelParser
         GlobalRoles = Read<Role>();
         Services = Read<Service>();
         ValidateServices(Services);
+        Services.ForEach(ValidateServiceTemplates);
         ValueSets = Read<ValueSet>();
         NamedConditions = Read<Condition>();
         StepTemplates = Read<StepTemplate>();
@@ -235,6 +236,7 @@ public partial class ModelParser
         ValueSets.ForEach(PreProcess);
 
         WorkflowDefinitions.Values.ForEach(PreProcess);
+        WorkflowDefinitions.Values.ForEach(ValidateTemplates);
         // All definitions must be prepared before checking inputs of referenced computed properties.
         WorkflowDefinitions.Values.ForEach(ValidateStopWhen);
         WorkflowDefinitions.Values.ForEach(ValidateComputedReads);

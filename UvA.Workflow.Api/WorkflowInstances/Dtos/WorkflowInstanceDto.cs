@@ -133,7 +133,7 @@ public record ActionDto(
             ),
             RoleAction.Execute => new(
                 ActionType.Execute,
-                action.Action.Label ?? action.Action.Name ?? "Action",
+                action.DisplayLabel ?? action.Action.Label ?? action.Action.Name ?? "Action",
                 Name: action.Action.Name,
                 Mail: action.Mail
             ),
@@ -194,15 +194,17 @@ public record InfoCardItemDto(
     string Name,
     InfoCardItemType Type,
     BilingualString Text,
-    BilingualString Url
+    BilingualString Url,
+    BilingualString? LinkError = null
 )
 {
     public static InfoCardItemDto? TryCreate(InfoCardItem item, ObjectContext context)
     {
-        var url = item.UrlTemplate?.Apply(context);
-        return url == null || string.IsNullOrWhiteSpace(url.En) && string.IsNullOrWhiteSpace(url.Nl)
+        if (item.UrlTemplate == null) return null;
+        var (url, error) = item.UrlTemplate.TryExecute(context);
+        return error == null && string.IsNullOrWhiteSpace(url.En) && string.IsNullOrWhiteSpace(url.Nl)
             ? null
-            : new InfoCardItemDto(item.Name, item.Type, item.Text, url);
+            : new InfoCardItemDto(item.Name, item.Type, item.Text, url, error);
     }
 }
 
@@ -212,8 +214,22 @@ public record InfoCardFieldDto(
     BilingualString Title,
     object Value,
     string? Href,
-    string? Icon
-);
+    string? Icon,
+    string? LinkError = null
+)
+{
+    public static InfoCardFieldDto? TryCreate(InfoCardField field, ObjectContext context)
+    {
+        var value = field.GetValue(context);
+        if (value is object[] { Length: 1 } values)
+            value = values[0];
+        if (value == null || value is string text && string.IsNullOrWhiteSpace(text) || value is Array { Length: 0 })
+            return null;
+
+        var (href, error) = field.LinkTemplate?.TryExecute(context) ?? default;
+        return new InfoCardFieldDto(field.DisplayTitle, value, href, field.Icon, error);
+    }
+}
 
 public record InfoCardTextElementDto(BilingualString Text, CollapsibleLabels? Collapsible);
 
