@@ -89,7 +89,7 @@ public class LinkedStepAssessmentTests
         Assert.Null(setup.Calculate(context).FinalGradeRounded);
         Assert.Null(context.Get("Assessment.FinalGrade"));
         var inputs = new ServiceCallInputs(new Dictionary<string, string> { ["Grade"] = "Assessment.FinalGrade" });
-        Assert.Equal(["Grade<-Assessment.FinalGrade"], inputs.GetMissingInputs(context));
+        Assert.Equal(["Grade<-Assessment.FinalGrade"], inputs.Resolve(context, new User()).MissingInputs);
 
         var response = await setup.Controller.GetAssessmentResults(setup.Core.Student.Id, default);
         Assert.Null(Assert.IsType<AssessmentDto>(Assert.IsType<OkObjectResult>(response.Result).Value).FinalGrade);

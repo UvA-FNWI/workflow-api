@@ -4,45 +4,38 @@ using UvA.Workflow.WorkflowModel;
 namespace UvA.Workflow.WorkflowInstances.ServiceCalls;
 
 /// <summary>
-/// Parses service call inputs once so literals stay valid and only real lookups are checked as missing.
+/// Collects lookups for enrichment, then validates the evaluated service inputs.
 /// </summary>
 internal class ServiceCallInputs
 {
-    private readonly IReadOnlyList<ServiceCallInput> _inputs;
+    private readonly Dictionary<string, Expression> _inputs;
 
     public ServiceCallInputs(IReadOnlyDictionary<string, string> inputs)
     {
-        _inputs = inputs
-            .Select(input => ServiceCallInput.Parse(input.Key, input.Value))
-            .ToArray();
+        _inputs = inputs.ToDictionary(input => input.Key, input =>
+            ExpressionParser.Parse(input.Value) ??
+            throw new InvalidOperationException($"Failed to parse service call input '{input.Key}'."));
 
-        Lookups = [.. _inputs.SelectMany(input => input.References).Distinct()];
+        Lookups = [.. _inputs.Values.SelectMany(expression => expression.Properties).Distinct()];
     }
 
     public IReadOnlyCollection<Lookup> Lookups { get; }
 
-    // Only referenced lookups can be missing; literals are already resolved by the parser.
-    public IReadOnlyCollection<string> GetMissingInputs(ObjectContext context)
-        => [.. _inputs.SelectMany(input => input.GetMissingReferences(context))];
-
-    public ObjectContext CreateRequestContext(ObjectContext context)
-        => new(_inputs.ToDictionary(Lookup (input) => input.Name,
-            object? (input) => input.Expression.Execute(context)));
-
-    private record ServiceCallInput(string Name, Expression Expression, Lookup[] References)
+    public (ObjectContext RequestContext, IReadOnlyCollection<string> MissingInputs) Resolve(ObjectContext context,
+        User user)
     {
-        public static ServiceCallInput Parse(string name, string source)
+        // Keep the job creator local to service input expressions.
+        var inputContext = context.WithValues([new("CurrentUser", InstanceUser.FromUser(user))]);
+        var values = new Dictionary<Lookup, object?>();
+        var missingInputs = new List<string>();
+        foreach (var (name, expression) in _inputs)
         {
-            var expression = ExpressionParser.Parse(source)
-                             ?? throw new InvalidOperationException(
-                                 $"Failed to parse service call input '{name}'.");
-
-            return new ServiceCallInput(name, expression, [.. expression.Properties.Distinct()]);
+            var value = expression.Execute(inputContext);
+            values.Add(name, value);
+            if (value is null)
+                missingInputs.Add(expression is Identifier(var source) ? $"{name}<-{source}" : name);
         }
 
-        public IEnumerable<string> GetMissingReferences(ObjectContext context)
-            => References
-                .Where(reference => context.Get(reference) == null)
-                .Select(reference => $"{Name}<-{reference}");
+        return (new ObjectContext(values), missingInputs);
     }
 }
