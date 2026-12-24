@@ -1,4 +1,5 @@
 using UvA.Workflow.Api.Authentication;
+using UvA.Workflow.Api.Infrastructure;
 
 namespace UvA.Workflow.Api.WorkflowInstances;
 
@@ -31,6 +32,11 @@ public class RoleImpersonationService(
 
     private readonly ImpersonationTokenCodec _codec = new(config);
 
+    private string TokenType => ModelServiceResolver.GetDraftPreviewVersion(httpContextAccessor.HttpContext) is
+        { } version
+        ? $"{RoleImpersonationConstants.TokenType}:{version}"
+        : RoleImpersonationConstants.TokenType;
+
     public RoleImpersonationToken CreateToken(string userName, string instanceId, string roleName,
         IReadOnlyCollection<string>? importedInstanceIds = null)
     {
@@ -42,7 +48,7 @@ public class RoleImpersonationService(
             [RoleImpersonationConstants.ImportedInstanceClaim] = importedInstanceIds?.ToArray() ?? []
         };
 
-        var (token, expiresAtUtc) = _codec.Encode(RoleImpersonationConstants.TokenType, claims, TokenLifetime);
+        var (token, expiresAtUtc) = _codec.Encode(TokenType, claims, TokenLifetime);
         return new RoleImpersonationToken(token, expiresAtUtc);
     }
 
@@ -50,7 +56,7 @@ public class RoleImpersonationService(
 
     private RoleImpersonationTokenClaims? Decode(string token)
     {
-        var decoded = _codec.Validate(token, RoleImpersonationConstants.TokenType);
+        var decoded = _codec.Validate(token, TokenType);
         if (decoded is null)
             return null;
 

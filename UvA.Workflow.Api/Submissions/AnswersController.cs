@@ -118,7 +118,7 @@ public class AnswersController(
         var definition = reference.WorkflowDefinition!;
         return Ok(insts.Select(i => new ChoiceDto(
             i.Id,
-            definition.InstanceTitleTemplate?.Execute(modelService.CreateContext(i)) ?? "nameless",
+            definition.InstanceTitleTemplate?.Apply(modelService.CreateContext(i)) ?? "nameless",
             null,
             null))
         );
@@ -171,7 +171,7 @@ public class AnswersController(
         var insts = await workflowInstanceRepository.GetByIds(ids, ct);
         return Ok(insts.Select(i => new ChoiceDto(
             i.Id,
-            definition.InstanceTitleTemplate?.Execute(modelService.CreateContext(i)) ?? "",
+            definition.InstanceTitleTemplate?.Apply(modelService.CreateContext(i)) ?? "",
             null,
             null)
         ));

@@ -131,6 +131,9 @@ public class ScreenDataService(
                 : definition;
             var localization = new WorkflowLocalization(rowDefinition);
             var id = context.Id!;
+            var stoppedProgress = context.WorkflowStopped
+                ? localization.Apply(StepProgressResolver.ResolveProgress(rowDefinition, context.CurrentStep, context))
+                : null;
             var processedValues = new Dictionary<int, object?>();
 
             foreach (var columnDto in columns)
@@ -138,8 +141,9 @@ public class ScreenDataService(
                 var column = screen.Columns[columnDto.Id];
                 object? value = column.Type switch
                 {
-                    ColumnType.CurrentStep => localization.Apply(StepProgressResolver.ResolveProgress(rowDefinition,
-                        context.CurrentStep, context, viewableSources: viewableSources)),
+                    ColumnType.CurrentStep => stoppedProgress ?? localization.Apply(
+                        StepProgressResolver.ResolveProgress(rowDefinition,
+                            context.CurrentStep, context, viewableSources: viewableSources)),
                     ColumnType.RelatedUsers => GetRelatedUsersScreen(definition, context),
                     ColumnType.WorkflowType => localization.Resolve(rowDefinition.DisplayTitle),
                     _ => localization.ResolveValue(column.GetValue(context))
@@ -147,7 +151,7 @@ public class ScreenDataService(
                 processedValues[columnDto.Id] = value;
             }
 
-            rows.Add(new ScreenRowDto(id, processedValues));
+            rows.Add(new ScreenRowDto(id, processedValues, stoppedProgress));
         }
 
         return rows.ToArray();
@@ -217,8 +221,8 @@ public class ScreenDataService(
         {
             var hasProgressColumn = screen.Columns.Any(column => column.Type == ColumnType.CurrentStep);
             var progressLookups = hasProgressColumn
-                ? definition.ProgressLookups.ToArray()
-                : [];
+                ? definition.ProgressLookups
+                : definition.StopWhen?.MessageLookups ?? [];
 
             var relatedUserLookups = screen.Columns.Any(c => c.Type == ColumnType.RelatedUsers)
                 ? GetDefaultRelatedUsers(definition).Select(u => (Lookup)new PropertyLookup(u.Property)).ToArray()

@@ -69,6 +69,8 @@ public class AssessmentDtoFactory(
         var parts = new List<AssessmentPartDto>();
         var context = resolvedContext ?? modelService.CreateContext(instance);
         var workflowDefinition = modelService.WorkflowDefinitions[instance.WorkflowDefinition];
+        if (assessmentConfig?.GetWarningLookups() is { Length: > 0 } inputs)
+            await instanceService.Enrich(workflowDefinition, [context], inputs, ct, replaceStep: false);
 
         var result = assessmentService.GetAssessmentResult(
             workflowDefinition,
@@ -143,7 +145,9 @@ public class AssessmentDtoFactory(
                         sourceForms: part.SourceResults.Select(s => s.Form))
                     : null,
                 RoundToTwo(part.PartPercentage),
-                partConfig.Warnings.Select(w => ToDto(w, sourceResultDtos, localization)).OfType<AssessmentWarningDto>()
+                part.EvaluateWarnings(context, visibleSources)
+                    .Where(w => w.IsActive)
+                    .Select(w => new AssessmentWarningDto(localization.Resolve(w.Warning.Label)))
                     .ToArray(),
                 formDto == null ? null : localization.Apply(formDto)
             ));
@@ -167,21 +171,6 @@ public class AssessmentDtoFactory(
         return new AssessmentDto(instance.Id, parts.ToArray(), new FinalGrade(result.FinalGradeUnrounded,
             finalGradeLabel == null ? result.FinalGradeRounded : null,
             new WorkflowLocalization(workflowDefinition).Resolve(finalGradeLabel)));
-    }
-
-    private static AssessmentWarningDto? ToDto(AssessmentWarning warning, SourceResultDto[] results,
-        WorkflowLocalization localization)
-    {
-        var show = warning.MaximumDiscrepancy > 0 && results.Any(s1 => s1.WeightedAverage != null
-                                                                       && results.Any(s2 =>
-                                                                           s2.WeightedAverage != null &&
-                                                                           Math.Abs(s2.WeightedAverage.Value -
-                                                                               s1.WeightedAverage.Value) >=
-                                                                           warning.MaximumDiscrepancy));
-        show = show || (warning.InflectionPoint != 0
-                        && results.Any(s1 => s1.WeightedAverage < warning.InflectionPoint)
-                        && results.Any(s1 => s1.WeightedAverage > warning.InflectionPoint));
-        return show ? new AssessmentWarningDto(localization.Resolve(warning.Label)) : null;
     }
 
     public async Task<SourceResultDto> CreateSourceResults(SubmissionContext context,
@@ -323,7 +312,7 @@ public class AssessmentDtoFactory(
                 var messages = QuestionMessagesDto.Create(form.WorkflowDefinition, instance.Id, path, allowedActions);
                 return messages == null ? dto : dto with { Messages = messages };
             }).ToArray(),
-            RoundToTwo(sourceResult.WeightedAverage),
+            sourceResult.RoundedWeightedAverage,
             percentage != null ? RoundToTwo(percentage.Value) : null
         );
     }

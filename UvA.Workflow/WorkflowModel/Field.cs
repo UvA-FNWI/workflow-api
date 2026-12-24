@@ -62,7 +62,7 @@ public class Field
     public object? GetValue(ObjectContext context)
     {
         if (ValueTemplate != null)
-            return ValueTemplate.Execute(context);
+            return ValueTemplate.Apply(context);
 
         if (!string.IsNullOrEmpty(Property))
             // Get property value from raw data
@@ -70,6 +70,4 @@ public class Field
 
         return Default;
     }
-
-    public string? GetHref(ObjectContext context) => LinkTemplate?.Apply(context);
 }

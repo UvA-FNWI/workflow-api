@@ -38,7 +38,6 @@ public class AssessmentService(
                     Name = configuredPart.Name,
                     Title = configuredPart.Title ?? sourcePart.Title,
                     Weight = configuredPart.Weight,
-                    MaximumDiscrepancy = sourcePart.MaximumDiscrepancy,
                     Sources = sourcePart.Sources
                 };
             var partContext = owner?.Context ?? context;
@@ -54,9 +53,8 @@ public class AssessmentService(
             var sourceResults = forms
                 .Select(c => AssessmentHelpers.CalculateSourceResult(c, partContext, pageName))
                 .ToList();
-            // The grade helpers treat zero results as missing when averaging.
             complete &= partConfig.Sources.Count > 0 && sourceResults.Count == partConfig.Sources.Count &&
-                        sourceResults.All(source => source.WeightedAverage != 0);
+                        sourceResults.All(source => source.WeightedAverage.HasValue);
 
             var result = new AssessmentPartResult
             {
