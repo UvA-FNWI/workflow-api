@@ -54,6 +54,7 @@ public class TemplateParameter : INamed
     public string Type { get; set; } = null!;
 
     public object? Default { get; set; }
+    public List<Choice>? Values { get; set; }
     [YamlIgnore] public string UnderlyingType => Type.TrimEnd('!', ']').TrimStart('[');
 
     [YamlIgnore] public bool IsRequired => Type.EndsWith('!');
@@ -72,6 +73,7 @@ public class TemplateParameter : INamed
         "User" => DataType.User,
         "Currency" => DataType.Currency,
         "Check" => DataType.Check,
+        _ when Values is not null => DataType.Choice,
         _ => throw new ArgumentException($"Invalid type {UnderlyingType}")
     };
 }
