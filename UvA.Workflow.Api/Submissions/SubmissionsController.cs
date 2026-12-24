@@ -5,6 +5,7 @@ using UvA.Workflow.Api.WorkflowInstances.Dtos;
 using UvA.Workflow.Infrastructure;
 using UvA.Workflow.Submissions;
 using UvA.Workflow.WorkflowModel;
+using UvA.Workflow.WorkflowModel.Conditions;
 
 namespace UvA.Workflow.Api.Submissions;
 
@@ -100,24 +101,23 @@ public class SubmissionsController(
         var (instance, submissionState, form, _) =
             await workflowInstanceService.GetSubmissionContext(instanceId, submissionId, null, ct);
 
-        // The do/while loop is needed for re-evaluating the question status since filling in questions can trigger
-        // dependent question to become visible
+        // Generated answers can make additional pages and questions visible.
         var filledQuestionIds = new HashSet<string>();
         bool anyNewVisibleQuestions;
         var lastGeneratedDate = DateTime.Now;
 
-        var currentFormQuestionNames = form.GetCurrentPages()
-            .SelectMany(page => page.Questions)
-            .Select(question => question.Name)
-            .ToHashSet();
-
         do
         {
             anyNewVisibleQuestions = false;
-            var questionStatus = await instanceService.GetQuestionStatus(instance, form, true, ct);
+            var context = await instanceService.CreateFormContext(instance, form, ct);
+            var formContext = form.GetContext(context);
+            var questions = form.GetCurrentPages()
+                .Where(page => page.Condition.IsMet(formContext))
+                .SelectMany(page => page.Questions)
+                .Distinct();
+            var questionStatus = await rightsService.GetQuestionStatus(instance, form, questions, context);
 
-            foreach (var (questionName, status) in questionStatus.Where(q =>
-                         q.Value.IsVisible && currentFormQuestionNames.Contains(q.Key)))
+            foreach (var (questionName, status) in questionStatus.Where(q => q.Value.IsVisible))
             {
                 if (filledQuestionIds.Contains(questionName)) continue;
 

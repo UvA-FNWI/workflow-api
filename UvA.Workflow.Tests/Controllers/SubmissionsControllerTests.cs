@@ -547,6 +547,32 @@ public class SubmissionsControllerTests : ControllerTestsBase
         Assert.Null(instance.GetProperty("AssessmentSupervisor", "Consent"));
     }
 
+    [Fact]
+    public async Task GenerateDummyData_SkipsQuestionsWhenPageConditionIsNotMet()
+    {
+        var (controller, instance) =
+            BuildControllerWithRoles(["SystemAdmin"], "AssessmentSupervisor", "AssessmentSupervisor");
+        var form = _modelService.WorkflowDefinitions["Assessment"].Forms.Single(f => f.Name == "Assessment");
+        form.Pages.Single(page => page.Name == "Consent").Condition = new() { Event = "NeverCompleted" };
+
+        await controller.GenerateDummyData(instance.Id, "AssessmentSupervisor", _ct);
+
+        Assert.Null(instance.GetProperty("AssessmentSupervisor", "Consent"));
+    }
+
+    [Fact]
+    public async Task GenerateDummyData_FillsOnlyAuthorizedHiddenQuestions()
+    {
+        var (controller, instance) = BuildControllerWithRoles(["Impersonator", "Coordinator"], "Start");
+        MockAddOrUpdateUser();
+        ConfigureHiddenProperties("Start", "Title");
+
+        await controller.GenerateDummyData(instance.Id, "Start", _ct);
+
+        Assert.True(instance.Properties.ContainsKey("Title"));
+        Assert.False(instance.Properties.ContainsKey("Description"));
+    }
+
     private void MockAddOrUpdateUser() =>
         _userServiceMock.Setup(s => s.AddOrUpdateUser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<string>(), It.IsAny<Organization?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
